@@ -142,9 +142,10 @@ const SHEETS = {
   Shuttles: ['airport','day','night'],
   Choices: ['holidayId','member','ranking','picks','updatedAt'],
   Likes: ['holidayId','member','target','on'],
-  Comments: ['id','holidayId','member','target','text','time']
+  Comments: ['id','holidayId','member','target','text','time'],
+  Wishes: ['id','city','cityId','members','when','note','time','removed']
 };
-const JSON_FIELDS = { Flights:['out','back'], Hotels:['pros','cons'], Holidays:['members','cities','booked','hidden','theme','final'], Choices:['ranking','picks'] };
+const JSON_FIELDS = { Flights:['out','back'], Hotels:['pros','cons'], Holidays:['members','cities','booked','hidden','theme','final'], Choices:['ranking','picks'], Wishes:['members'] };
 const THEMES = [['金黃',['#f5b800']],['法國',['#1f4fd1','#ffffff','#d42a3e']],['義大利',['#009246','#ffffff','#ce2b37']],['德國',['#000000','#dd0000','#ffce00']],['捷克',['#ffffff','#d7141a','#11457e']],['英國',['#012169','#ffffff','#c8102e']],['西班牙',['#aa151b','#f1bf00','#aa151b']],['荷蘭',['#ae1c28','#ffffff','#21468b']],['日本',['#ffffff','#bc002d','#ffffff']],['韓國',['#ffffff','#cd2e3a','#0047a0']],['新加坡',['#ef3340','#ffffff']],['泰國',['#a51931','#ffffff','#2d2a4a']],['紅',['#d81f34']],['藍',['#1f4fd1']],['綠',['#2b8a3e']],['青',['#0c8599']],['紫',['#7048e8']],['橘',['#e67700']],['黑',['#151821']]];
 const STATUS = { planning:'規劃中', booked:'已訂好', ended:'已結束' };
 const okCol = c => /^#[0-9a-f]{6}$/i.test(c);
@@ -159,8 +160,8 @@ const SEED = [
   {type:'city',name:'東京',country:'日本',region:'東北亞',lat:35.6762,lng:139.6503,weather:'4 月初白天約 18°C、早晚約 9°C，櫻花季尾聲。'},
   {type:'city',name:'神戶',country:'日本',region:'東北亞',lat:34.6901,lng:135.1955,weather:'4 月初白天約 18°C、早晚約 8°C，櫻花季尾聲。'},
   {type:'city',name:'巴黎',country:'法國',region:'歐洲',lat:48.8566,lng:2.3522,weather:'4 月白天約 16°C、早晚約 7°C，天氣多變，常下雨。'},
-  {type:'holiday',name:'2027 春假',status:'planning',theme:['#f5b800'],start:'2027-03-31',end:'2027-04-12',members:['Shining','成員2','成員3','成員4','成員5'],cities:['羅馬','布拉格','東京','神戶']},
-  {type:'holiday',name:'法國之旅',status:'booked',theme:['#1f4fd1','#ffffff','#d42a3e'],start:'',end:'',members:['Shining','成員2','成員3','成員4','成員5'],cities:['巴黎']},
+  {type:'holiday',name:'2027 春假',status:'planning',theme:['#f5b800'],start:'2027-03-31',end:'2027-04-12',members:['Emily','Ortho','Yuki','Demi','Cassie','Abdel'],cities:['羅馬','布拉格','東京','神戶']},
+  {type:'holiday',name:'法國之旅',status:'booked',theme:['#1f4fd1','#ffffff','#d42a3e'],start:'',end:'',members:['Emily','Ortho','Yuki','Demi','Cassie','Abdel'],cities:['巴黎']},
   {type:'shuttle',airport:'TPE',day:2200,night:2500},
   {type:'shuttle',airport:'RMQ',day:2200,night:2500},
   {type:'flight',holiday:'2027 春假',airline:'阿聯酋',city:'羅馬',from:'TPE',to:'FCO',cabin:'經濟',fare_out:'彈性',fare_back:'彈性',
@@ -259,6 +260,12 @@ region 只能是：東北亞、東南亞、歐洲、美洲、大洋洲、其他�
 
 城市和月份：`;
 
+const PROMPT_WISH = `請整理下面這個城市或地區的資訊，只輸出 JSON 陣列，不要其他文字。
+weather 用 1–2 句話寫括號裡那個時間的平均高低溫和要帶什麼；沒寫時間就寫一年四季的概況。
+region 只能是：東北亞、東南亞、歐洲、美洲、大洋洲、其他。lat、lng 是城市中心的座標。
+[{"type":"city","name":"","country":"","region":"","lat":0,"lng":0,"weather":""}]
+城市：`;
+
 /* ===== 小工具 ===== */
 const LS = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
@@ -280,7 +287,7 @@ const fmtMin = m => m === null ? '' : `${Math.floor(m/60)} 小時${m%60 ? ' ' + 
 const fmtDur = s => { const m = mins(s); return m === null ? '' : `${Math.floor(m/60)} 小時${m%60 ? ' ' + (m%60) + ' 分' : ''}`; };
 
 let DB = emptyDB(), FX = { TWD:1 }, FXDATE = '', ROLE = 'family';
-const state = { holidayId: LS.get('ny-holiday'), me: LS.get('ny-me'), region: '全部', sort: 'price', hotelSort: 'price', preview: null };
+const state = { all: true, holidayId: LS.get('ny-holiday'), me: LS.get('ny-me'), region: '全部', sort: 'price', hotelSort: 'price', preview: null };
 let map = null;
 
 function emptyDB(){ const d = {}; Object.keys(SHEETS).forEach(k => d[k] = []); return d; }
@@ -406,6 +413,18 @@ const H = () => DB.Holidays.find(h => h.id === state.holidayId) || DB.Holidays[0
 const members = () => arr(H() && H().members);
 const headcount = () => Math.max(1, members().length);
 const cityById = id => DB.Cities.find(c => c.id === id);
+const allMembers = () => [...new Set([...DB.Holidays.flatMap(h => arr(h.members)), ...DB.Wishes.flatMap(w => arr(w.members))].filter(Boolean))];
+const activeWishes = () => DB.Wishes.filter(w => !w.removed);
+function holidaysOfCity(cid){ return DB.Holidays.filter(h => arr(h.cities).includes(cid)); }
+function cityKind(c){
+  const hs = holidaysOfCity(c.id), st = hs.map(statusOf);
+  if (st.includes('planning')) return { k:'cand', h: hs.find(h => statusOf(h) === 'planning') };
+  if (st.includes('booked')) return { k:'booked', h: hs.find(h => statusOf(h) === 'booked') };
+  if (st.includes('ended') || c.status === 'visited') return { k:'visited', h: hs.find(h => statusOf(h) === 'ended') };
+  if (activeWishes().some(w => w.cityId === c.id)) return { k:'wish' };
+  return { k:'none' };
+}
+const perPerson = h => { const f = h.final || {}; const ts = arr(h.members).map(m => ['flight','hotel','other'].map(k => num((f[m]||{})[k])).filter(x => x !== null)).filter(v => v.length).map(v => v.reduce((a,b) => a+b, 0)); return ts.length ? ts.reduce((a,b) => a+b, 0) / ts.length : null; };
 const holidayCities = () => arr(H() && H().cities).map(cityById).filter(Boolean);
 function toTwd(amount, cur){ const a = num(amount); if (a === null) return null; const r = FX[cur || 'TWD']; return r ? a * r : null; }
 function cabinRank(c){ const i = CABIN_ORDER.indexOf(c); return i < 0 ? 99 : i; }
@@ -550,6 +569,7 @@ function likeBtn(target){
 
 /* ===== 首頁 ===== */
 function renderHome(){
+  if (state.all) { renderAll(); return; }
   const h = H(); const cities = holidayCities();
   const regions = ['全部', ...new Set(cities.map(c => c.region).filter(Boolean))];
   if (!regions.includes(state.region)) state.region = '全部';
@@ -606,25 +626,94 @@ function finalCard(h){
     + `<tr><td><b>全部</b></td><td></td><td></td><td></td><td class="n"><b>${n0(total)}</b></td></tr></table></div><div class="muted" style="margin-top:6px">單位：新台幣</div></div>`;
   return html;
 }
-function drawMap(cities){
+const PIN = { cand:'#f5b800', visited:'#9a9893', wish:'#7048e8' };
+function drawPins(pins, fitKinds){
   if (map) { map.remove(); map = null; }
   const el = $('#map'); if (!el) return;
   if (typeof L === 'undefined') { el.style.display = 'none'; const n = $('#mapNote'); if (n) n.style.display = 'none'; return; }
   map = L.map(el, { scrollWheelZoom: false, worldCopyJump: true }).setView([30, 60], 2);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, attribution: '© OpenStreetMap' }).addTo(map);
   const pts = [];
-  const add = (c, visited) => {
-    const lat = num(c.lat), lng = num(c.lng); if (lat === null || lng === null) return;
-    const min = visited ? null : cityMin(c.id);
-    const icon = L.divIcon({ className:'', html:`<div class="pin ${visited ? 'visited' : ''}">${esc(c.name)}${min !== null ? '<br>' + wan(min) + ' 起' : ''}</div>`, iconSize:[0,0] });
-    L.marker([lat, lng], { icon }).addTo(map).on('click', () => go('#/city/' + c.id));
-    if (!visited) pts.push([lat, lng]);
-  };
-  const ids = cities.map(c => c.id);
-  DB.Cities.filter(c => c.status === 'visited' && !ids.includes(c.id)).forEach(c => add(c, true));
-  cities.forEach(c => add(c, false));
+  pins.forEach(p => {
+    const lat = num(p.c.lat), lng = num(p.c.lng); if (lat === null || lng === null) return;
+    const icon = L.divIcon({ className:'', html:`<div class="pin" style="border-color:${p.color};${p.dim ? 'opacity:.55;' : ''}${p.dash ? 'border-style:dashed;' : ''}">${esc(p.c.name)}${p.label ? '<br>' + esc(p.label) : ''}</div>`, iconSize:[0,0] });
+    L.marker([lat, lng], { icon }).addTo(map).on('click', () => openCity(p.c.id));
+    if (!fitKinds || fitKinds.includes(p.kind)) pts.push([lat, lng]);
+  });
   if (pts.length === 1) map.setView(pts[0], 5);
   else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 5 });
+}
+function drawMap(cities){
+  const ids = cities.map(c => c.id), pins = [];
+  DB.Cities.filter(c => !ids.includes(c.id) && cityKind(c).k === 'visited').forEach(c => pins.push({ c, color: PIN.visited, dim: true, kind:'other' }));
+  cities.forEach(c => { const m = cityMin(c.id); pins.push({ c, color: mainCol(H().theme), label: m !== null ? wan(m) + ' 起' : '', kind:'cand' }); });
+  drawPins(pins, ['cand']);
+}
+/* 在「全部」模式點城市：跳到它所屬的假期；沒有假期的城市開簡單的城市頁 */
+function openCity(cid){
+  if (state.all) {
+    const kd = cityKind(cityById(cid) || {});
+    if (kd.h) { state.all = false; state.holidayId = kd.h.id; LS.set('ny-holiday', kd.h.id); }
+  }
+  go('#/city/' + cid);
+}
+
+/* ===== 全部：地圖、足跡、想去清單 ===== */
+function renderAll(){
+  const kinds = DB.Cities.map(c => ({ c, kd: cityKind(c) }));
+  const visited = kinds.filter(x => x.kd.k === 'visited');
+  const countries = new Set(visited.map(x => x.c.country).filter(Boolean));
+  const wishes = activeWishes();
+  let html = `<div id="map"></div>
+    <div class="muted" id="mapNote" style="display:flex;flex-wrap:wrap;gap:4px 12px"><span><b style="color:${PIN.cand}">■</b> 比價中</span><span><b style="color:#1f4fd1">■</b> 已訂好（假期配色）</span><span><b style="color:${PIN.visited}">■</b> 去過</span><span><b style="color:${PIN.wish}">□</b> 想去</span></div>
+    <div class="card" style="margin-top:12px"><div style="font-size:20px;font-weight:900">去過 ${visited.length} 個城市、${countries.size} 個國家</div>
+    <div class="muted">${[...countries].map(esc).join('、') || '把以前的旅行加成「已結束」的假期，這裡就會開始累積。'}${wishes.length ? `・想去 ${wishes.length} 個地方` : ''}</div></div>`;
+
+  html += `<h3>我們的旅行</h3>`;
+  const order = h => ({ planning:0, booked:1, ended:2 })[statusOf(h)];
+  const hs = DB.Holidays.slice().sort((a,b) => order(a) - order(b) || (order(a) === 2 ? (b.start||'').localeCompare(a.start||'') : (a.start||'9999').localeCompare(b.start||'9999')));
+  if (!hs.length) html += `<div class="card muted">還沒有任何假期。</div>`;
+  hs.forEach(h => {
+    const st = statusOf(h), cs = arr(h.cities).map(cityById).filter(Boolean), pp = perPerson(h);
+    let cost = '';
+    if (st === 'planning') { const mins = cs.map(c => cityMin(c.id)).filter(x => x !== null); cost = mins.length ? `機票 ${money(Math.min(...mins))} 起` : '比價中'; }
+    else cost = pp !== null ? `每人約 ${money(pp)}` : '還沒填費用';
+    html += `<div class="card citycard" data-hol="${esc(h.id)}" style="--stripe:${stripe(h.theme)}">
+      <div class="row"><span class="big">${esc(h.name)}</span><span class="pill ${st === 'planning' ? 'accent' : ''}">${STATUS[st]}${st === 'booked' ? ' ✓' : ''}</span></div>
+      <div class="muted">${h.start ? `${esc(h.start.replace(/-/g,'/'))}${h.end ? '–' + md(h.end) : ''}・` : ''}${arr(h.members).length} 人</div>
+      <div class="row" style="margin-top:4px"><span>${cs.map(c => esc(c.name)).join('、') || '<span class="muted">還沒選城市</span>'}</span><b style="white-space:nowrap">${cost}</b></div></div>`;
+  });
+
+  html += `<h3>想去清單</h3>`;
+  wishes.slice().sort((a,b) => arr(b.members).length - arr(a.members).length || (b.time||'').localeCompare(a.time||'')).forEach(w => {
+    const c = cityById(w.cityId), ms = arr(w.members), mine = ms.includes(state.me);
+    html += `<div class="card" style="border-left:6px solid ${PIN.wish}"><div class="row"><b style="font-size:17px">${esc(w.city)}</b><span class="muted">${c ? esc(c.country || '') : ''}</span></div>
+      ${w.when ? `<div><span class="pill">${esc(w.when)}</span></div>` : ''}${w.note ? `<div style="font-size:14px;margin-top:4px">${esc(w.note)}</div>` : ''}
+      ${c && c.weather ? `<div class="muted" style="margin-top:4px">☀︎ ${esc(c.weather)}</div>` : ''}
+      <div class="row" style="margin-top:8px;align-items:center"><span class="muted">${ms.map(esc).join('、')} 想去</span>
+        <span style="display:flex;gap:10px;align-items:center">${ROLE === 'admin' ? `<button class="link" style="color:var(--muted);font-size:13px" data-unwish="${esc(w.id)}">移除</button>` : ''}<button class="likebtn ${mine ? 'on' : ''}" data-metoo="${esc(w.id)}">${mine ? '♥ 我也想去' : '♡ 我也想去'}</button></span></div></div>`;
+  });
+  html += `<div class="card form"><b>＋ 新增想去的地方</b>
+    <label>城市或地區</label><input type="text" id="wCity" placeholder="北海道">
+    <label>希望什麼時候去</label><input type="text" id="wWhen" placeholder="冬天看雪、2027 暑假、櫻花季">
+    <label>備註（選填）</label><input type="text" id="wNote" placeholder="想泡溫泉">
+    <div class="err" id="wErr"></div>
+    <button class="primary" id="wAdd" style="width:100%;margin-top:10px">加入想去清單</button>
+    <div class="muted" style="margin-top:6px">新的城市會自動請 AI 補上國家、位置和天氣，大約 10 秒。</div></div>`;
+
+  $('#app').innerHTML = html;
+  const pins = kinds.filter(x => x.kd.k !== 'none').map(({ c, kd }) => ({ c, kind: kd.k,
+    color: kd.k === 'booked' ? mainCol(kd.h.theme) : kd.k === 'cand' ? PIN.cand : kd.k === 'wish' ? PIN.wish : PIN.visited,
+    dash: kd.k === 'wish', label: kd.k === 'cand' ? kd.h.name : kd.k === 'booked' ? '已訂好' : '' }));
+  drawPins(pins);
+}
+function renderWishCity(c){
+  const ws = activeWishes().filter(w => w.cityId === c.id);
+  $('#app').innerHTML = `<button class="link" onclick="state.all=true;go('#/')">← 全部</button>
+    <h2>${esc(c.name)} <span class="muted">${esc(c.country || '')}</span></h2>
+    ${c.weather ? `<div class="card">☀︎ ${esc(c.weather)}</div>` : ''}
+    ${ws.map(w => `<div class="card"><b>${arr(w.members).map(esc).join('、')} 想去</b>${w.when ? `<div><span class="pill">${esc(w.when)}</span></div>` : ''}${w.note ? `<div style="font-size:14px">${esc(w.note)}</div>` : ''}</div>`).join('')}
+    <div class="muted">${ROLE === 'admin' ? '要排進假期：到假期的 ✎，在「候選城市」勾選這個城市。' : '還沒有排進任何假期。'}</div>`;
 }
 
 /* ===== 城市頁 ===== */
@@ -638,9 +727,10 @@ function legHtml(label, l){
 }
 function renderCity(cid){
   const c = cityById(cid); if (!c) { go('#/'); return; }
+  if (state.all || !arr(H() && H().cities).includes(cid) && !flightsOf(cid, true).length && !hotelsOf(cid, true).length) { renderWishCity(c); return; }
   const pick = (choiceOf(state.me).picks || {})[cid] || {};
   const n = headcount();
-  let html = `<button class="link" onclick="go('#/')">← 所有目的地</button>
+  let html = `<button class="link" onclick="go('#/')">← ${esc(H().name)}</button>
     <h2>${esc(c.name)} <span class="muted">${esc(c.country)}</span></h2>
     ${statusOf(H()) !== 'planning' ? `<div class="banner">這次假期${STATUS[statusOf(H())]}，下面是當時比較的選項；最終費用在「目的地」頁。</div>` : ''}
     ${c.weather ? `<div class="card">☀︎ ${esc(c.weather)}</div>` : ''}
@@ -804,7 +894,7 @@ function renderAdmin(){
     <label>名稱</label><input type="text" id="hName" value="${esc(cur ? cur.name : '')}" placeholder="2027 暑假">
     <div class="row" style="gap:8px"><div style="flex:1"><label>開始</label><input type="date" id="hStart" value="${esc(cur ? cur.start : '')}"></div><div style="flex:1"><label>結束</label><input type="date" id="hEnd" value="${esc(cur ? cur.end : '')}"></div></div>
     <label>狀態</label><div class="seg" id="hStatus">${Object.entries(STATUS).map(([k, t]) => `<button type="button" data-st="${k}" class="${state.hf.status === k ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <label>這次參加的人（用逗號分開，住宿和接駁會除以這個人數）</label><input type="text" id="hMembers" value="${esc(fm.join(', '))}" placeholder="Shining, 媽媽, 爸爸">
+    <label>這次參加的人（用逗號分開，住宿和接駁會除以這個人數）</label><input type="text" id="hMembers" value="${esc(fm.join(', '))}" placeholder="Emily, Ortho, Yuki">
     <label>候選城市</label><div class="checks">${DB.Cities.map(c => `<label><input type="checkbox" class="hCity" value="${esc(c.id)}" ${cur && arr(cur.cities).includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') || '<span class="muted">還沒有城市，先匯入資料。</span>'}</div>
     <label>配色（假期方框和城市卡片頂端的色條）</label><div class="thm" id="hTheme">${THEMES.map(([n, c], i) => `<button type="button" data-th="${i}" class="${JSON.stringify(c) === JSON.stringify(state.hf.theme) ? 'on' : ''}"><i style="background:${stripe(c)}"></i>${esc(n)}</button>`).join('')}</div>
     ${state.hf.status !== 'planning' ? `<label>最終費用（台幣，每個人各自填）</label>${fm.length ? `<table class="t"><tr><th>人</th><th>機票</th><th>住宿</th><th>其他</th></tr>${fm.map((m, i) => `<tr><td>${esc(m)}</td>${['flight','hotel','other'].map(k => `<td><input type="number" inputmode="numeric" class="fin" data-m="${i}" data-k="${k}" value="${fv(m, k)}" style="min-height:38px;padding:6px 8px"></td>`).join('')}</tr>`).join('')}</table>` : '<div class="muted">先填參加的人並儲存。</div>'}` : ''}
@@ -825,19 +915,24 @@ function restoreHolForm(k){ $('#hName').value = k.n; $('#hStart').value = k.s; $
 function go(h){ location.hash = h; }
 function route(){ const h = location.hash || '#/'; const m = h.match(/^#\/city\/(.+)$/); return m ? { r:'city', id: decodeURIComponent(m[1]) } : { r: h === '#/everyone' ? 'everyone' : h === '#/admin' ? 'admin' : 'home' }; }
 function render(){
-  if (!DB.Holidays.length && route().r !== 'admin') { $('#app').innerHTML = `<div class="card">還沒有任何假期。請到「管理」新增假期，或載入範例資料。</div>`; }
-  if (!H() && route().r !== 'admin') { renderHeader(); return; }
-  if (H()) state.holidayId = H().id;
-  renderHeader();
-  if (H() && (!state.me || !members().includes(state.me)) && route().r !== 'admin') { askName(); }
   const rt = route();
   $('#costbar').hidden = true;
   if (map && rt.r !== 'home') { map.remove(); map = null; }
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === (rt.r === 'city' ? 'home' : rt.r)));
+  if (H()) state.holidayId = H().id; else state.all = true;
+  renderHeader();
+  if (!DB.Holidays.length && !DB.Cities.length && rt.r !== 'admin') {
+    $('#app').innerHTML = ROLE === 'admin'
+      ? `<div class="card"><b style="font-size:18px">資料庫還是空的</b><div class="muted" style="margin:6px 0 12px">先載入 2027 春假的 4 個機票方案，以及法國之旅（已訂好）。</div><button class="primary" id="loadSeed" style="width:100%">載入 2027 春假資料</button></div>`
+      : `<div class="card">還沒有任何資料，請等管理者建立假期。</div>`;
+    return;
+  }
+  const people = state.all ? allMembers() : members();
+  if (people.length && (!state.me || !people.includes(state.me)) && rt.r !== 'admin') askName(people);
   if (rt.r === 'city') renderCity(rt.id);
-  else if (rt.r === 'everyone') renderEveryone();
+  else if (rt.r === 'everyone') { if (state.all) { state.all = false; renderHeader(); } renderEveryone(); }
   else if (rt.r === 'admin') renderAdmin();
   else renderHome();
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === (rt.r === 'city' ? 'home' : rt.r)));
 }
 const statusOf = h => STATUS[h && h.status] ? h.status : 'planning';
 function sortedHolidays(){
@@ -846,19 +941,19 @@ function sortedHolidays(){
 }
 function renderHeader(){
   const admin = ROLE === 'admin', cur = H();
-  $('#hols').innerHTML = sortedHolidays().map(h => {
+  $('#hols').innerHTML = `<button class="hol ${state.all ? 'on' : ''}" data-hol="__all" style="--hc:var(--ink);width:108px"><b>全部</b><span class="m" style="white-space:nowrap">地圖・足跡</span></button>` + sortedHolidays().map(h => {
     const st = statusOf(h), n = arr(h.members).length;
     const meta = st === 'planning' ? [h.start ? `${md(h.start)}–${md(h.end)}` : '', n ? `${n} 人` : ''].filter(Boolean).join('・') : `${STATUS[st]}${st === 'booked' ? ' ✓' : ''}・${n} 人`;
-    return `<button class="hol ${cur && cur.id === h.id ? 'on' : ''} ${st === 'ended' ? 'ended' : ''}" role="tab" aria-selected="${cur && cur.id === h.id}" data-hol="${esc(h.id)}" style="--hc:${mainCol(h.theme)}">
+    return `<button class="hol ${!state.all && cur && cur.id === h.id ? 'on' : ''} ${st === 'ended' ? 'ended' : ''}" role="tab" aria-selected="${cur && cur.id === h.id}" data-hol="${esc(h.id)}" style="--hc:${mainCol(h.theme)}">
       <b>${esc(h.name)}</b><span class="m">${esc(meta)}</span>${admin ? `<span class="pen" data-edithol="${esc(h.id)}" aria-label="編輯假期">✎</span>` : ''}</button>`;
   }).join('') + (admin ? '<button class="hol add" data-newhol="1">＋ 新增</button>' : '');
   const on = document.querySelector('.hol.on'); if (on) on.scrollIntoView({ block:'nearest', inline:'nearest' });
-  document.documentElement.style.setProperty('--stripe', stripe(cur && cur.theme));
+  document.documentElement.style.setProperty('--stripe', stripe(state.all ? null : cur && cur.theme));
   $('#adminLink').hidden = !admin;
   const b = $('#meBtn'); b.hidden = !state.me; b.textContent = state.me ? `我是 ${state.me} ▾` : '';
 }
-function askName(){
-  const ms = members();
+function askName(list){
+  const ms = list || (state.all ? allMembers() : members());
   $('#overlay').innerHTML = `<div class="overlay"><div class="box"><b style="font-size:18px">你是誰？</b><div class="muted">選好之後，這支手機會記住。</div>
     <div class="names">${ms.map(m => `<button data-name="${esc(m)}">${esc(m)}</button>`).join('')}</div>
     ${!ms.length ? '<div class="muted" style="margin-top:10px">這個假期還沒有設定參加的人，請到「管理」新增。</div>' : ''}</div></div>`;
@@ -875,7 +970,25 @@ document.addEventListener('click', async e => {
   const d = t.dataset;
   if (d.edithol) { e.stopPropagation(); state.editHol = d.edithol; state.hf = null; if (route().r === 'admin') renderAdmin(); else go('#/admin'); setTimeout(() => { const f = $('#holForm'); if (f) f.scrollIntoView(); }, 60); return; }
   if (d.newhol) { state.editHol = null; state.hf = null; if (route().r === 'admin') renderAdmin(); else go('#/admin'); setTimeout(() => { const f = $('#holForm'); if (f) f.scrollIntoView(); }, 60); return; }
-  if (d.hol) { state.holidayId = d.hol; LS.set('ny-holiday', d.hol); if (route().r === 'city') go('#/'); else render(); return; }
+  if (d.hol) { if (d.hol === '__all') state.all = true; else { state.all = false; state.holidayId = d.hol; LS.set('ny-holiday', d.hol); } if (route().r === 'city' || route().r === 'admin') go('#/'); else render(); window.scrollTo(0,0); return; }
+  if (d.metoo) { const w = DB.Wishes.find(x => x.id === d.metoo); if (!w) return; const ms = arr(w.members); const next = ms.includes(state.me) ? ms.filter(m => m !== state.me) : [...ms, state.me];
+    await send([{ sheet:'Wishes', op:'upsert', key:['id'], row:{ id: w.id, members: next } }]); renderAll(); return; }
+  if (d.unwish) { if (!confirm('從想去清單移除？')) return; await send([{ sheet:'Wishes', op:'upsert', key:['id'], row:{ id: d.unwish, removed: '1' } }]); renderAll(); return; }
+  if (t.id === 'wAdd') {
+    const city = $('#wCity').value.trim(), when = $('#wWhen').value.trim(), note = $('#wNote').value.trim(), err = $('#wErr');
+    if (!city) { err.textContent = '請填城市或地區'; return; }
+    t.disabled = true; t.textContent = '加入中…'; err.textContent = '';
+    if (DEMO) {
+      let c = DB.Cities.find(x => x.name === city);
+      const ops = [];
+      if (!c) { c = { id: uid(), name: city, country:'', region:'', lat:'', lng:'', weather:'', status:'wish' }; ops.push({ sheet:'Cities', op:'upsert', key:['id'], row:c }); }
+      ops.push({ sheet:'Wishes', op:'append', row:{ id: uid(), city, cityId: c.id, members:[state.me], when, note, time: new Date().toISOString(), removed:'' } });
+      await send(ops); renderAll(); return;
+    }
+    const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action:'addWish', pw: LS.get('ny-pw'), city, when, note, member: state.me, prompt: PROMPT_WISH }) }).then(r => r.json()).catch(() => null);
+    if (!res || !res.ok) { t.disabled = false; t.textContent = '加入想去清單'; err.textContent = '沒有加入：' + (res && res.error || '連線問題'); return; }
+    await load(); render(); if (res.note) alert(res.note); return;
+  }
   if (d.st) { state.hf.status = d.st; const keep = collectHolForm(); renderAdmin(); restoreHolForm(keep); $('#holForm').scrollIntoView(); return; }
   if (d.th !== undefined) { state.hf.theme = THEMES[Number(d.th)][1].slice(); document.querySelectorAll('#hTheme button').forEach(x => x.classList.toggle('on', x === t)); return; }
   if (d.name) { state.me = d.name; LS.set('ny-me', d.name); $('#overlay').innerHTML = ''; render(); return; }
