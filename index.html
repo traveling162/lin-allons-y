@@ -887,7 +887,7 @@ function renderAdmin(){
     <div id="impOut"></div></div>`;
 
   const cur = state.editHol ? hs.find(h => h.id === state.editHol) : null;
-  if (!state.hf || state.hf.id !== (cur ? cur.id : '')) state.hf = initHf(cur);
+  if (!state.hf || state.hf.id !== (cur ? cur.id : '')) { state.hf = initHf(cur); state.hfMsg = ''; }
   html += `<h3 id="holForm">假期設定</h3><div class="card form">
     <label>選擇假期</label><select id="holEdit"><option value="">＋ 新增假期</option>${hs.map(h => `<option value="${esc(h.id)}" ${cur && cur.id === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
     <div id="holCard">${holFormHtml()}</div></div>`;
@@ -934,11 +934,11 @@ function holFormHtml(){
     <div class="checks">${FAMILY.map(m => `<label><input type="checkbox" class="hfFam" value="${esc(m)}" ${hf.fam.includes(m) ? 'checked' : ''}> ${esc(m)}</label>`).join('')}</div>
     <input type="text" data-hf="others" value="${esc(hf.others)}" placeholder="其他人，用逗號分開，例如 Abdel" style="margin-top:8px">
     <label>${planning ? '候選城市（可以選好幾個來比價）' : '目的地'}</label>
-    <div>${chosen.map(c => `<span class="pill accent" style="font-size:14px;padding:3px 4px 3px 10px">${esc(c.name)} <button class="link" style="padding:0 6px;color:var(--acc-ink)" data-rmcity="${esc(c.id)}" aria-label="移除${esc(c.name)}">✕</button></span>`).join('') || '<span class="muted">還沒選城市</span>'}</div>
+    <div>${chosen.map(c => `<span class="pill ${hasPos(c) ? 'accent' : 'warn'}" style="font-size:14px;padding:3px 4px 3px 10px">${esc(c.name)}${hasPos(c) ? '' : ` <button class="link" style="padding:0 4px;color:var(--warn);font-size:13px" data-fillcity="${esc(c.id)}">⚠ 沒有位置，按這裡補</button>`} <button class="link" style="padding:0 6px;color:var(--acc-ink)" data-rmcity="${esc(c.id)}" aria-label="移除${esc(c.name)}">✕</button></span>`).join('') || '<span class="muted">還沒選城市</span>'}</div>
     ${wishC.length ? `<div class="muted" style="margin-top:8px">從想去清單加入：</div><div class="chips" style="margin:4px 0">${wishC.map(c => `<button type="button" class="chip" data-addcity="${esc(c.id)}">＋ ${esc(c.name)}</button>`).join('')}</div>` : ''}
     <div class="row" style="gap:8px;margin-top:8px;align-items:center"><input type="text" id="hfCityIn" list="hfCityList" placeholder="＋ 新增城市，例如 新加坡" autocomplete="off"><button type="button" id="hfCityAdd" style="min-height:44px">加入</button></div>
     <datalist id="hfCityList">${DB.Cities.filter(c => !hf.cities.includes(c.id)).map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>
-    <div class="muted" id="hfCityMsg">打字會提示已經有的城市；新的城市會請 AI 補上國家、位置和天氣。</div>
+    <div id="hfCityMsg" class="${state.hfMsg && /沒有補到/.test(state.hfMsg) ? 'banner' : 'muted'}" style="margin-top:6px">${esc(state.hfMsg || '打字會提示已經有的城市；新的城市會請 AI 補上國家、位置和天氣。')}</div>
     <label>配色（假期方框和城市卡片頂端的色條）</label><div class="thm">${THEMES.map(([n, c], i) => `<button type="button" data-th="${i}" class="${JSON.stringify(c) === JSON.stringify(hf.theme) ? 'on' : ''}"><i style="background:${stripe(c)}"></i>${esc(n)}</button>`).join('')}</div>
     ${planning ? '' : `<label>最終費用（新台幣）</label>
       <div class="card" style="background:var(--bg);margin:0">
@@ -951,23 +951,32 @@ function holFormHtml(){
     <button class="primary" id="holSave" style="margin-top:14px;width:100%">儲存假期</button>`;
 }
 function rerenderHf(){ const c = $('#holCard'); if (c) c.innerHTML = holFormHtml(); }
+const hasPos = c => c && num(c.lat) !== null && num(c.lng) !== null && !(num(c.lat) === 0 && num(c.lng) === 0);
+/* 請 AI 補城市的國家、座標、天氣；回傳錯誤訊息（成功回傳空字串） */
+async function fillCity(c){
+  if (DEMO) return '示範模式不會連到 AI';
+  const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action:'extract', pw: LS.get('ny-pw'), prompt: PROMPT_WISH + c.name, images: [] }) }).then(r => r.json()).catch(e => ({ ok:false, error:'連線問題（' + e.message + '）' }));
+  if (!res.ok) return res.error === 'bad-action' ? '後端還是舊版：請把最新的 Code.gs 貼進 Apps Script，再用「管理部署作業」部署新版本' : res.error === 'forbidden' ? '需要用管理密碼登入' : String(res.error || '不明錯誤');
+  let it; try { it = JSON.parse(res.text); it = Array.isArray(it) ? it[0] : it; } catch(x) { return 'AI 回傳的格式看不懂'; }
+  const row = { id: c.id };
+  ['country','region','lat','lng','weather'].forEach(k => { if (it && it[k] !== undefined && it[k] !== null && it[k] !== '') row[k] = it[k]; });
+  if (num(row.lat) === null || num(row.lng) === null) return 'AI 沒有給座標';
+  await send([{ sheet:'Cities', op:'upsert', key:['id'], row }]);
+  return '';
+}
 async function addCityByName(name){
-  const msg = $('#hfCityMsg');
   let c = DB.Cities.find(x => x.name === name);
   if (!c) {
-    if (DEMO) { c = { id: uid(), name, country:'', region:'', lat:'', lng:'', weather:'', mapImage:'', status:'', note:'' }; await send([{ sheet:'Cities', op:'upsert', key:['id'], row:c }]); }
-    else {
-      if (msg) msg.textContent = 'AI 正在補「' + name + '」的資料，大約 10 秒…';
-      const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action:'extract', pw: LS.get('ny-pw'), prompt: PROMPT_WISH + name, images: [] }) }).then(r => r.json()).catch(() => null);
-      let item = { type:'city', name };
-      if (res && res.ok) { try { let it = JSON.parse(res.text); it = Array.isArray(it) ? it[0] : it; item = { ...it, type:'city', name }; } catch(x) {} }
-      const { ops } = importItems(clone(DB), [item], null);
-      if (!(await send(ops))) return;
-      c = DB.Cities.find(x => x.name === name);
-      if (msg && !(res && res.ok)) msg.textContent = 'AI 沒補到資料，城市已加入，座標可以之後在試算表補。';
-    }
+    c = { id: uid(), name, country:'', region:'', lat:'', lng:'', weather:'', mapImage:'', status:'', note:'' };
+    if (!(await send([{ sheet:'Cities', op:'upsert', key:['id'], row:c }]))) return;
+    c = DB.Cities.find(x => x.id === c.id);
   }
-  if (c && !state.hf.cities.includes(c.id)) state.hf.cities.push(c.id);
+  if (!state.hf.cities.includes(c.id)) state.hf.cities.push(c.id);
+  if (!hasPos(c)) {
+    state.hfMsg = 'AI 正在補「' + name + '」的國家、位置和天氣，大約 10 秒…'; rerenderHf();
+    const err = await fillCity(c);
+    state.hfMsg = err ? `「${name}」已加入，但沒有補到位置，所以地圖上還看不到：${err}` : `「${name}」已加入，位置也補好了。記得按「儲存假期」。`;
+  } else state.hfMsg = `「${name}」已加入。記得按「儲存假期」。`;
   rerenderHf();
 }
 
@@ -1052,6 +1061,7 @@ document.addEventListener('click', async e => {
   if (d.st) { state.hf.status = d.st; rerenderHf(); return; }
   if (d.rmcity) { state.hf.cities = state.hf.cities.filter(x => x !== d.rmcity); rerenderHf(); return; }
   if (d.addcity) { if (!state.hf.cities.includes(d.addcity)) state.hf.cities.push(d.addcity); rerenderHf(); return; }
+  if (d.fillcity) { const c = cityById(d.fillcity); if (!c) return; state.hfMsg = 'AI 正在補「' + c.name + '」的位置…'; rerenderHf(); const err = await fillCity(c); state.hfMsg = err ? `「${c.name}」還是沒有補到位置：${err}` : `「${c.name}」的位置補好了。`; rerenderHf(); return; }
   if (t.id === 'hfCityAdd') { const name = $('#hfCityIn').value.trim(); if (!name) return; t.disabled = true; await addCityByName(name); return; }
   if (d.sameflight) { const ms = hfMembers(); const v = ms.map(m => state.hf.flights[m]).find(x => x !== undefined && x !== ''); if (v === undefined) { alert('先在第一格填機票金額'); return; } ms.forEach(m => state.hf.flights[m] = v); rerenderHf(); return; }
   if (d.th !== undefined) { state.hf.theme = THEMES[Number(d.th)][1].slice(); document.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === t)); return; }
