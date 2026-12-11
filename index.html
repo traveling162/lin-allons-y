@@ -661,7 +661,7 @@ function openCity(cid){
 /* ===== 全部：地圖、足跡、想去清單 ===== */
 function renderAll(){
   const kinds = DB.Cities.map(c => ({ c, kd: cityKind(c) }));
-  const visited = kinds.filter(x => x.kd.k === 'visited');
+  const visited = kinds.filter(x => x.c.status === 'visited' || holidaysOfCity(x.c.id).some(h => statusOf(h) === 'ended'));
   const countries = new Set(visited.map(x => x.c.country).filter(Boolean));
   const wishes = activeWishes();
   let html = `<div id="map"></div>
