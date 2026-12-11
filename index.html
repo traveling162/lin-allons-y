@@ -1,898 +1,244 @@
-<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>下一站 Next Stop</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<style>
-:root{--bg:#f6f5f1;--card:#fff;--ink:#22211f;--muted:#6f6c66;--line:#e4e1da;--accent:#0f6e56;--accent-bg:#e1f5ee;--warn:#9a5b0b;--warn-bg:#faeeda;--down:#0f6e56;--up:#a32d2d;--radius:12px}
-*{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:16px;line-height:1.55}
-button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px}
-button{white-space:nowrap}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button.link{border:none;background:none;color:var(--accent);padding:0}
-input[type=text],input[type=password],input[type=date],select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;width:100%}
-textarea{min-height:160px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
-a{color:var(--accent)}
-header{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px solid var(--line)}
-.top{max-width:720px;margin:0 auto;padding:10px 16px 0;display:flex;align-items:center;gap:8px}
-.brand{font-weight:700;font-size:18px;flex:1;white-space:nowrap}
-.brand small{font-weight:500;color:var(--muted);font-size:13px;margin-left:4px}
-.me{font-size:14px}
-.sub{max-width:720px;margin:0 auto;padding:8px 16px;display:flex;gap:8px;align-items:center}
-.sub select{width:auto;flex:1;padding:6px 8px}
-nav{max-width:720px;margin:0 auto;padding:0 16px;display:flex;gap:18px}
-nav a{padding:6px 0 8px;text-decoration:none;color:var(--muted);font-size:15px;border-bottom:2px solid transparent}
-nav a.on{color:var(--ink);border-color:var(--ink);font-weight:600}
-main{max-width:720px;margin:0 auto;padding:16px 16px 120px}
-h2{font-size:20px;margin:4px 0 8px}
-h3{font-size:16px;margin:22px 0 8px}
-.muted{color:var(--muted);font-size:13px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin-bottom:12px}
-.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
-.chip{border-radius:999px;padding:4px 12px;font-size:14px}
-.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.pill{display:inline-block;font-size:12px;padding:1px 8px;border-radius:6px;background:#efede7;color:var(--muted);margin:2px 4px 2px 0}
-.pill.accent{background:var(--accent-bg);color:var(--accent)}
-.pill.warn{background:var(--warn-bg);color:var(--warn)}
-#map{height:260px;border-radius:var(--radius);border:1px solid var(--line);margin-bottom:6px;z-index:0}
-.pin{background:#fff;border:1.5px solid var(--accent);color:var(--ink);border-radius:8px;padding:2px 6px;font-size:12px;line-height:1.3;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,.15);transform:translate(-50%,-100%);display:inline-block}
-.pin.visited{border-color:#999;color:#666}
-.leaflet-div-icon{background:none;border:none}
-.citycard{cursor:pointer}
-.citycard .big{font-size:18px;font-weight:700}
-.price{font-weight:700;text-align:right;white-space:nowrap}
-.diff{font-size:12px;font-weight:500}
-.diff.down{color:var(--down)}.diff.up{color:var(--up)}
-.leg{font-size:14px;margin:4px 0}
-.leg sup{color:#c0392b;font-size:11px}
-.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px;cursor:pointer}
-.opt.sel{border:2px solid var(--accent);background:var(--accent-bg);padding:7px 9px}
-.opt input{margin-top:5px}
-.opt .grow{flex:1;min-width:0}
-.icons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;font-size:13px}
-.icons span{background:#efede7;border-radius:6px;padding:1px 8px;color:var(--muted)}
-details summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:4px}
-details ul{margin:6px 0;padding-left:20px;font-size:14px}
-.likes{font-size:13px;color:var(--muted);margin-top:6px}
-.likebtn{font-size:13px;padding:2px 10px;border-radius:999px}
-.likebtn.on{background:#fbeaf0;border-color:#ed93b1;color:#993556}
-.costbar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:#fff;z-index:900;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
-.costbar .in{max-width:720px;margin:0 auto}
-.costbar .total{font-size:20px;font-weight:700}
-.costbar .muted{color:#cfccc5}
-.rank{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:6px}
-.rank .n{width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center}
-.rank .grow{flex:1}
-.rank button{padding:2px 10px}
-.bar{height:10px;background:var(--accent);border-radius:5px}
-table.t{width:100%;border-collapse:collapse;font-size:14px}
-table.t td,table.t th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px}
-.overlay .box{background:#fff;border-radius:16px;padding:20px;max-width:360px;width:100%}
-.names{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.names button{padding:10px}
-.banner{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:12px}
-.comment{border-top:1px solid var(--line);padding:8px 0;font-size:14px}
-.err{color:#a32d2d;font-size:13px;margin-top:6px}
-pre.prompt{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;max-height:220px;overflow:auto}
-.form label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
-.checks{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
-.loading{text-align:center;color:var(--muted);padding:60px 0}
-</style>
-</head>
-<body>
-<header>
-  <div class="top">
-    <div class="brand">下一站<small>Next Stop</small></div>
-    <button class="me" id="meBtn" hidden></button>
-  </div>
-  <div class="sub"><select id="holidaySel" aria-label="選擇假期"></select></div>
-  <nav id="nav">
-    <a href="#/" data-r="home">目的地</a>
-    <a href="#/everyone" data-r="everyone">大家的想法</a>
-    <a href="#/admin" data-r="admin" id="adminLink" hidden>管理</a>
-  </nav>
-</header>
-<main id="app"><div class="loading">載入中…</div></main>
-<div class="costbar" id="costbar" hidden></div>
-<div id="overlay"></div>
+/**
+ * 下一站 Next Stop — 後端（Google Apps Script）
+ *
+ * 使用方式：
+ * 1. 把這整份貼進 Apps Script 的 Code.gs（從試算表開，或直接在 script.google.com 建專案都可以）。
+ * 2. 在上方選單選函式「setup」→ 執行（第一次會要求授權）。
+ *    如果專案沒有連著試算表，setup 會自動建立一份「下一站 Next Stop 資料庫」，
+ *    網址會印在下方「執行紀錄」，也會出現在你的 Google 雲端硬碟。
+ * 3. 打開那份試算表的「Settings」工作表，改掉 FAMILY_PASSWORD 和 ADMIN_PASSWORD。
+ * 4.「部署」→「新增部署作業」→ 類型「網頁應用程式」
+ *    執行身分：我；誰可以存取：所有人 → 部署，複製網址貼到 index.html 的 API_URL。
+ * 之後改了程式碼，要用「管理部署作業」→ 編輯 → 版本選「新版本」，網址才會更新內容。
+ */
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script>
-/* ===== 設定：部署 Apps Script 後，把網頁應用程式網址貼在這裡。留空 = 示範模式 ===== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbyDseUEJAiYB5kew36EziudCp8tL13lOeI9JBwTRtOyzglsBqh0MrqfifnMSBnJu13UcQ/exec';
-
-const DEMO = !API_URL;
-const STALE_DAYS = 14;
-const CABIN_ORDER = ['經濟', '豪華經濟', '商務', '頭等'];
 const SHEETS = {
-  Cities: ['id','name','country','region','lat','lng','weather','mapImage','status','note'],
-  Holidays: ['id','name','start','end','members','cities','booked','hidden'],
-  Flights: ['id','cityId','airline','from','to','out','back'],
-  FlightPrices: ['id','flightId','holidayId','cabin','fareOut','fareBack','priceOut','priceBack','total','currency','baggage','checkedAt'],
-  Hotels: ['id','cityId','name','summary','source','url','rooms','beds','bedTypes','toilets','showers','floor','metro','rating','reviews','pros','cons'],
-  HotelPrices: ['id','hotelId','holidayId','checkin','checkout','total','currency','checkedAt'],
-  Shuttles: ['airport','day','night'],
-  Choices: ['holidayId','member','ranking','picks','updatedAt'],
-  Likes: ['holidayId','member','target','on'],
-  Comments: ['id','holidayId','member','target','text','time']
+  Cities: ['id', 'name', 'country', 'region', 'lat', 'lng', 'weather', 'mapImage', 'status', 'note'],
+  Holidays: ['id', 'name', 'start', 'end', 'members', 'cities', 'booked', 'hidden'],
+  Flights: ['id', 'cityId', 'airline', 'from', 'to', 'out', 'back'],
+  FlightPrices: ['id', 'flightId', 'holidayId', 'cabin', 'fareOut', 'fareBack', 'priceOut', 'priceBack', 'total', 'currency', 'baggage', 'checkedAt'],
+  Hotels: ['id', 'cityId', 'name', 'summary', 'source', 'url', 'rooms', 'beds', 'bedTypes', 'toilets', 'showers', 'floor', 'metro', 'rating', 'reviews', 'pros', 'cons'],
+  HotelPrices: ['id', 'hotelId', 'holidayId', 'checkin', 'checkout', 'total', 'currency', 'checkedAt'],
+  Shuttles: ['airport', 'day', 'night'],
+  Choices: ['holidayId', 'member', 'ranking', 'picks', 'updatedAt'],
+  Likes: ['holidayId', 'member', 'target', 'on'],
+  Comments: ['id', 'holidayId', 'member', 'target', 'text', 'time']
 };
-const JSON_FIELDS = { Flights:['out','back'], Hotels:['pros','cons'], Holidays:['members','cities','booked','hidden'], Choices:['ranking','picks'] };
-const DEMO_FX = { TWD:1, EUR:34, JPY:0.21, USD:31.5, CZK:1.4 };
 
-/* ===== 範例資料（2027 春假機票＋巴黎住宿）。也是匯入格式的示範 ===== */
-const SEED = [
-  {type:'city',name:'羅馬',country:'義大利',region:'歐洲',lat:41.9028,lng:12.4964,weather:'4 月白天約 19°C、早晚約 9°C，偶有陣雨，帶件薄外套。'},
-  {type:'city',name:'布拉格',country:'捷克',region:'歐洲',lat:50.0755,lng:14.4378,weather:'4 月白天約 14°C、早晚只有 3°C 左右，偏冷，要帶保暖外套。'},
-  {type:'city',name:'東京',country:'日本',region:'東北亞',lat:35.6762,lng:139.6503,weather:'4 月初白天約 18°C、早晚約 9°C，櫻花季尾聲。'},
-  {type:'city',name:'神戶',country:'日本',region:'東北亞',lat:34.6901,lng:135.1955,weather:'4 月初白天約 18°C、早晚約 8°C，櫻花季尾聲。'},
-  {type:'city',name:'巴黎',country:'法國',region:'歐洲',lat:48.8566,lng:2.3522,weather:'4 月白天約 16°C、早晚約 7°C，天氣多變，常下雨。'},
-  {type:'holiday',name:'2027 春假',start:'2027-03-31',end:'2027-04-12',members:['Shining','成員2','成員3','成員4','成員5'],cities:['羅馬','布拉格','東京','神戶']},
-  {type:'holiday',name:'法國之旅',start:'',end:'',members:['Shining','成員2','成員3','成員4','成員5'],cities:['巴黎']},
-  {type:'shuttle',airport:'TPE',day:2200,night:2500},
-  {type:'shuttle',airport:'RMQ',day:2200,night:2500},
-  {type:'flight',holiday:'2027 春假',airline:'阿聯酋',city:'羅馬',from:'TPE',to:'FCO',cabin:'經濟',fare_out:'彈性',fare_back:'彈性',
-   out:{date:'2027-03-31',dep:'00:30',arr:'13:25',arr_plus_days:0,flights:['EK387','EK097'],aircraft:['A350','A380'],duration:'18h55m',via:'杜拜'},
-   back:{date:'2027-04-11',dep:'15:45',arr:'21:00',arr_plus_days:1,flights:['EK098','EK386'],aircraft:['A380','A350'],duration:'23h15m',via:'杜拜'},
-   price_out:19031,price_back:22442,price_total:41473,currency:'TWD',baggage:null},
-  {type:'flight',holiday:'2027 春假',airline:'阿聯酋',city:'羅馬',from:'TPE',to:'FCO',cabin:'商務',fare_out:'優惠',fare_back:'優惠',
-   out:{date:'2027-03-31',dep:'00:30',arr:'13:25',arr_plus_days:0,flights:['EK387','EK097'],aircraft:['A350','A380'],duration:'18h55m',via:'杜拜'},
-   back:{date:'2027-04-11',dep:'15:45',arr:'21:00',arr_plus_days:1,flights:['EK098','EK386'],aircraft:['A380','A350'],duration:'23h15m',via:'杜拜'},
-   price_out:76727,price_back:77463,price_total:154190,currency:'TWD',baggage:null},
-  {type:'flight',holiday:'2027 春假',airline:'華航',city:'布拉格',from:'TPE',to:'PRG',cabin:'經濟',fare_out:'基本',fare_back:'基本',
-   out:{date:'2027-04-01',dep:'23:30',arr:'06:45',arr_plus_days:1,flights:null,duration:null,via:null},
-   back:{date:'2027-04-11',dep:'10:40',arr:'05:05',arr_plus_days:1,flights:null,duration:null,via:null},
-   price_out:null,price_back:null,price_total:44919,currency:'TWD',baggage:null},
-  {type:'flight',holiday:'2027 春假',airline:'華航',city:'布拉格',from:'TPE',to:'PRG',cabin:'商務',fare_out:'基本',fare_back:'基本',
-   out:{date:'2027-04-01',dep:'23:30',arr:'06:45',arr_plus_days:1,flights:null,duration:null,via:null},
-   back:{date:'2027-04-11',dep:'10:40',arr:'05:05',arr_plus_days:1,flights:null,duration:null,via:null},
-   price_out:null,price_back:null,price_total:161991,currency:'TWD',baggage:null},
-  {type:'flight',holiday:'2027 春假',airline:'星宇',city:'東京',from:'RMQ',to:'NRT',cabin:'經濟',fare_out:'超值',fare_back:'基本',
-   out:{date:'2027-04-01',dep:'09:30',arr:'14:00',arr_plus_days:0,flights:['JX314'],duration:'3h30m',via:null},
-   back:{date:'2027-04-10',dep:'16:30',arr:'19:10',arr_plus_days:0,flights:['JX315'],duration:'3h40m',via:null},
-   price_out:null,price_back:null,price_total:27476,currency:'TWD',baggage:null},
-  {type:'flight',holiday:'2027 春假',airline:'星宇',city:'東京',from:'RMQ',to:'NRT',cabin:'商務',fare_out:'全額',fare_back:'全額',
-   out:{date:'2027-04-01',dep:'09:30',arr:'14:00',arr_plus_days:0,flights:['JX314'],duration:'3h30m',via:null},
-   back:{date:'2027-04-10',dep:'16:30',arr:'19:10',arr_plus_days:0,flights:['JX315'],duration:'3h40m',via:null},
-   price_out:null,price_back:null,price_total:74180,currency:'TWD',baggage:null},
-  {type:'flight',holiday:'2027 春假',airline:'星宇',city:'神戶',from:'RMQ',to:'UKB',cabin:'經濟',fare_out:'超值',fare_back:'基本',
-   out:{date:'2027-04-01',dep:'08:45',arr:'12:30',arr_plus_days:0,flights:['JX306'],duration:'2h45m',via:null},
-   back:{date:'2027-04-11',dep:'13:30',arr:'15:35',arr_plus_days:0,flights:['JX307'],duration:'3h05m',via:null},
-   price_out:null,price_back:null,price_total:24866,currency:'TWD',baggage:null},
-  {type:'flight',holiday:'2027 春假',airline:'星宇',city:'神戶',from:'RMQ',to:'UKB',cabin:'商務',fare_out:'基本',fare_back:'全額',
-   out:{date:'2027-04-01',dep:'08:45',arr:'12:30',arr_plus_days:0,flights:['JX306'],duration:'2h45m',via:null},
-   back:{date:'2027-04-11',dep:'13:30',arr:'15:35',arr_plus_days:0,flights:['JX307'],duration:'3h05m',via:null},
-   price_out:null,price_back:null,price_total:65570,currency:'TWD',baggage:null},
-  {type:'hotel',holiday:'法國之旅',city:'巴黎',name:'① Merveil Monceau',summary:'香榭大道附近',source:'Booking',url:null,rooms:3,beds:4,bed_types:'Queen×2＋Double×2',toilets:2,showers:2,floor:'Ground Floor',metro:'約 3 站',rating:null,reviews:null,price_total:106506,currency:'TWD',
-   pros:['三房四床，房間配置完整','床都是正常床，不用睡沙發','整體品質穩定','價格中間值'],cons:['只有 2 套衛浴','一樓可能有街道聲音','採光普通']},
-  {type:'hotel',holiday:'法國之旅',city:'巴黎',name:'② Galeries Lafayette',summary:'床數佳，只有四張椅子',source:'Booking',url:null,rooms:2,beds:4,bed_types:'Queen×2＋沙發床＋加床',toilets:3,showers:3,floor:'Ground Floor',metro:'Line 2、7',rating:4.82,reviews:60,price_total:97000,currency:'TWD',
-   pros:['2024 重新裝修','三間浴室','地段很好','廚房設備完整'],cons:['只有 2 房','一樓可能較吵','餐桌只有 4 張椅子','公共空間偏小']},
-  {type:'hotel',holiday:'法國之旅',city:'巴黎',name:'③ Spacious Center of Paris',summary:'房間和床數佳，但價位高',source:'Booking',url:null,rooms:3,beds:4,bed_types:'Master＋Double×2＋沙發床',toilets:2,showers:3,floor:'Ground Floor',metro:'約 4 站',rating:4.63,reviews:30,price_total:118524,currency:'TWD',
-   pros:['地點最市中心，走路可到很多景點','客廳、餐廳最大','三房四床，適合一家人','三個淋浴很方便'],cons:['六間中最貴','評價只有 4.63','一樓可能較吵','只有 2 個馬桶']},
-  {type:'hotel',holiday:'法國之旅',city:'巴黎',name:'④ FB108',summary:'新房源，衛浴多',source:'Booking',url:null,rooms:3,beds:4,bed_types:'Double×3＋沙發床',toilets:3,showers:3,floor:'1F（無電梯）',metro:'待確認',rating:null,reviews:null,price_total:110084,currency:'TWD',
-   pros:['三房四床','三個馬桶加三個淋浴','價格合理','新裝潢'],cons:['新房源，沒有評論可參考','沙發床舒適度未知','一樓無電梯']},
-  {type:'hotel',holiday:'法國之旅',city:'巴黎',name:'⑤ Bright and Quiet',summary:'採光非常好，但離市中心遠',source:'Booking',url:null,rooms:3,beds:3,bed_types:'Double×3',toilets:2,showers:2,floor:'1F（無電梯）',metro:'Line 11',rating:4.88,reviews:75,price_total:96824,currency:'TWD',
-   pros:['75 則評論 4.88 分，可信度最高','採光最好','客廳很舒服','安靜社區'],cons:['只有三張床','六人睡剛好，七、八人不行','沒有沙發床','離市中心稍遠']},
-  {type:'hotel',holiday:'法國之旅',city:'巴黎',name:'⑥ Duplex Jacuzzi',summary:'媽媽喜歡的裝潢',source:'Booking',url:null,rooms:2,beds:3,bed_types:'Queen×2＋沙發床',toilets:2,showers:2,floor:'樓中樓',metro:'Line 12，1 分鐘',rating:5.0,reviews:4,price_total:88955,currency:'TWD',
-   pros:['最有特色','按摩浴缸加分','地鐵 1 分鐘','價格便宜'],cons:['只有 2 房','客廳沙發需要睡人','評價只有 4 則','樓中樓上下較麻煩','天花板較低（約 187 cm）']}
-];
+// 家人（家庭密碼）可以寫入的工作表；其他工作表需要管理密碼
+const FAMILY_WRITABLE = ['Choices', 'Likes', 'Comments'];
 
-const PROMPT_FLIGHT = `請從截圖擷取機票資訊，只輸出 JSON 陣列，不要其他文字。
-看不到的欄位填 null，不要猜測。
-同一組航班、同一艙等的多張截圖合併成一筆；不同艙等分開成不同筆。
+const FX_CURRENCIES = ['EUR', 'JPY', 'USD', 'CZK', 'GBP', 'KRW', 'SGD', 'THB', 'CHF'];
 
-[{
- "type": "flight",
- "airline": "阿聯酋",
- "city": "羅馬",
- "from": "TPE", "to": "FCO",
- "cabin": "經濟",
- "fare_out": "彈性", "fare_back": "彈性",
- "out": {"date":"2027-03-31","dep":"00:30","arr":"13:25","arr_plus_days":0,"flights":["EK387","EK097"],"aircraft":["A350","A380"],"duration":"18h55m","via":"杜拜"},
- "back": {"date":"2027-04-11","dep":"15:45","arr":"21:00","arr_plus_days":1,"flights":["EK098","EK386"],"aircraft":["A380","A350"],"duration":"23h15m","via":"杜拜"},
- "price_out": 19031, "price_back": 22442, "price_total": 41473,
- "currency": "TWD",
- "baggage": null
-}]
-cabin 只能是：經濟、豪華經濟、商務、頭等。
-aircraft 是機型，順序和 flights 的航班號一一對應；截圖沒顯示就填 null。`;
+// 找到資料庫試算表：先用專案連著的試算表，沒有的話用 setup 建立、記在指令碼屬性的那一份
+function ss_() {
+  const bound = SpreadsheetApp.getActiveSpreadsheet();
+  if (bound) return bound;
+  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  return id ? SpreadsheetApp.openById(id) : null;
+}
 
-const PROMPT_HOTEL = `請從 Booking 或 Airbnb 截圖擷取住宿資訊，只輸出 JSON 陣列，不要其他文字。
-看不到的欄位填 null，不要猜測。
-優點、缺點各寫 2–3 點，每點 15 字以內，根據截圖內容（房型、評論、位置）判斷。
+function setup() {
+  let ss = ss_();
+  if (!ss) {
+    ss = SpreadsheetApp.create('下一站 Next Stop 資料庫');
+    PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
+  }
+  Logger.log('資料庫試算表：' + ss.getUrl());
+  Object.keys(SHEETS).forEach(name => {
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.insertSheet(name);
+    const headers = SHEETS[name];
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.getRange(1, 1, sh.getMaxRows(), headers.length).setNumberFormat('@'); // 全部當文字存，避免日期被自動轉換
+    sh.setFrozenRows(1);
+  });
 
-[{
- "type": "hotel",
- "city": "巴黎",
- "name": "Merveil Monceau",
- "summary": "香榭大道附近",
- "source": "Booking",
- "url": null,
- "checkin": "2027-04-01", "checkout": "2027-04-11",
- "rooms": 3, "beds": 4, "bed_types": "Queen×2＋Double×2",
- "toilets": 2, "showers": 2,
- "floor": "Ground Floor",
- "metro": "約 3 站",
- "rating": null, "reviews": null,
- "price_total": 106506, "currency": "TWD",
- "pros": ["三房四床都是正常床"],
- "cons": ["一樓可能有街道聲"]
-}]`;
+  let st = ss.getSheetByName('Settings');
+  if (!st) {
+    st = ss.insertSheet('Settings');
+    st.getRange(1, 1, 3, 2).setValues([
+      ['key', 'value'],
+      ['FAMILY_PASSWORD', 'change-me'],
+      ['ADMIN_PASSWORD', 'change-me-too']
+    ]);
+    st.getRange(1, 1, 1, 2).setFontWeight('bold');
+  }
 
-const PROMPT_CITY = `請幫我整理以下城市在指定月份的資訊，只輸出 JSON 陣列，不要其他文字。
-weather 用 1–2 句話寫平均高低溫和要帶什麼，口語一點。
-region 只能是：東北亞、東南亞、歐洲、美洲、大洋洲、其他。
+  const keys = st.getRange(1, 1, st.getLastRow(), 1).getDisplayValues().map(r => r[0]);
+  if (keys.indexOf('GEMINI_MODEL') < 0) st.appendRow(['GEMINI_MODEL', 'gemini-3.6-flash']);
 
-[{"type":"city","name":"羅馬","country":"義大利","region":"歐洲","lat":41.9028,"lng":12.4964,"weather":"4 月白天約 19°C、早晚約 9°C，偶有陣雨，帶件薄外套。"}]
+  let fx = ss.getSheetByName('FX');
+  if (!fx) {
+    fx = ss.insertSheet('FX');
+    fx.getRange(1, 1, 1, 2).setValues([['currency', 'TWD']]).setFontWeight('bold');
+    FX_CURRENCIES.forEach((c, i) => {
+      fx.getRange(i + 2, 1).setValue(c);
+      fx.getRange(i + 2, 2).setFormula('=GOOGLEFINANCE("CURRENCY:' + c + 'TWD")');
+    });
+  }
 
-城市和月份：`;
+  const def = ss.getSheetByName('工作表1') || ss.getSheetByName('Sheet1');
+  if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
+}
 
-/* ===== 小工具 ===== */
-const LS = {
-  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
-  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
-  del(k){ try { localStorage.removeItem(k); } catch(e){} }
-};
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const uid = () => Math.random().toString(36).slice(2, 10);
-const today = () => { const d = new Date(Date.now() + 8*3600e3); return d.toISOString().slice(0,10); };
-const num = v => (v === '' || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
-const arr = v => Array.isArray(v) ? v : [];
-const money = n => n === null || n === undefined || isNaN(n) ? '—' : 'NT$' + Math.round(n).toLocaleString('en-US');
-const wan = n => n >= 10000 ? 'NT$' + (Math.round(n/1000)/10) + ' 萬' : money(n);
-const md = d => d ? `${Number(d.slice(5,7))}/${Number(d.slice(8,10))}` : '';
-const daysSince = d => d ? Math.floor((Date.parse(today()) - Date.parse(d)) / 864e5) : null;
-const mins = s => { if (!s) return null; const m = String(s).match(/(\d+)\s*h\s*(\d+)?/i); return m ? Number(m[1])*60 + Number(m[2]||0) : null; };
-const fmtMin = m => m === null ? '' : `${Math.floor(m/60)} 小時${m%60 ? ' ' + (m%60) + ' 分' : ''}`;
-const fmtDur = s => { const m = mins(s); return m === null ? '' : `${Math.floor(m/60)} 小時${m%60 ? ' ' + (m%60) + ' 分' : ''}`; };
+function getSetting_(key) {
+  const st = ss_().getSheetByName('Settings');
+  const rows = st.getDataRange().getDisplayValues();
+  for (const r of rows) if (r[0] === key) return String(r[1]);
+  return '';
+}
 
-let DB = emptyDB(), FX = { TWD:1 }, FXDATE = '', ROLE = 'family';
-const state = { holidayId: LS.get('ny-holiday'), me: LS.get('ny-me'), region: '全部', sort: 'price', hotelSort: 'price', preview: null };
-let map = null;
+function role_(pw) {
+  if (!pw) return null;
+  if (pw === getSetting_('ADMIN_PASSWORD')) return 'admin';
+  if (pw === getSetting_('FAMILY_PASSWORD')) return 'family';
+  return null;
+}
 
-function emptyDB(){ const d = {}; Object.keys(SHEETS).forEach(k => d[k] = []); return d; }
-function clone(o){ return JSON.parse(JSON.stringify(o)); }
-function normalize(data){
-  const d = emptyDB();
-  Object.keys(SHEETS).forEach(s => {
-    d[s] = arr(data[s]).map(r => {
-      const o = { ...r };
-      (JSON_FIELDS[s] || []).forEach(f => {
-        if (typeof o[f] === 'string') { try { o[f] = o[f] ? JSON.parse(o[f]) : null; } catch(e) { o[f] = null; } }
-      });
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function readSheet_(sh) {
+  const values = sh.getDataRange().getDisplayValues();
+  const headers = values.shift() || [];
+  return values
+    .filter(r => r.some(v => v !== ''))
+    .map(r => {
+      const o = {};
+      headers.forEach((h, i) => { o[h] = r[i]; });
       return o;
     });
+}
+
+function readFx_() {
+  const fx = ss_().getSheetByName('FX');
+  const out = { TWD: 1 };
+  if (!fx) return out;
+  fx.getDataRange().getValues().slice(1).forEach(r => {
+    const rate = Number(r[1]);
+    if (r[0] && rate > 0) out[String(r[0])] = rate;
   });
-  return d;
-}
-
-/* 在本機資料上套用一筆寫入（和後端邏輯相同） */
-function applyLocal(db, op){
-  const rows = db[op.sheet];
-  if (op.op === 'append') { rows.push(clone(op.row)); return; }
-  const keys = op.key || ['id'];
-  const hit = rows.find(r => keys.every(k => String(r[k] ?? '') === String(op.row[k] ?? '')));
-  if (hit) Object.assign(hit, clone(op.row)); else rows.push(clone(op.row));
-}
-
-/* ===== 後端溝通 ===== */
-async function load(){
-  if (DEMO) {
-    const saved = LS.get('ny-demo-db');
-    if (saved) { try { DB = normalize(JSON.parse(saved)); } catch(e) { DB = emptyDB(); } }
-    if (!DB.Holidays.length) { DB = emptyDB(); importItems(DB, SEED, null); saveDemo(); }
-    FX = DEMO_FX; FXDATE = '示範匯率'; ROLE = 'admin';
-    return true;
-  }
-  const pw = LS.get('ny-pw');
-  if (!pw) { askPassword(); return false; }
-  const res = await fetch(API_URL + '?pw=' + encodeURIComponent(pw)).then(r => r.json()).catch(() => null);
-  if (!res) { $('#app').innerHTML = '<div class="banner">連不上資料庫，請稍後再試。</div>'; return false; }
-  if (!res.ok) { LS.del('ny-pw'); askPassword('密碼不對，請再試一次。'); return false; }
-  DB = normalize(res.data); FX = res.fx || { TWD:1 }; FXDATE = res.fxDate || ''; ROLE = res.role;
-  return true;
-}
-function saveDemo(){ LS.set('ny-demo-db', JSON.stringify(DB)); }
-async function send(ops){
-  ops.forEach(op => applyLocal(DB, op));
-  if (DEMO) { saveDemo(); return true; }
-  const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action:'batch', pw: LS.get('ny-pw'), ops }) })
-    .then(r => r.json()).catch(() => null);
-  if (!res || !res.ok) { alert('儲存失敗：' + (res && res.error || '連線問題') + '。畫面會重新載入。'); await load(); render(); return false; }
-  return true;
-}
-
-/* ===== 匯入：把 AI 整理的 JSON 轉成工作表的資料列 ===== */
-function importItems(db, items, defaultHolidayId){
-  const ops = [], log = [];
-  const put = op => { applyLocal(db, op); ops.push(op); };
-  const cityByName = n => db.Cities.find(c => c.name === n);
-  const ensureCity = (name, quiet) => {
-    let c = cityByName(name);
-    if (!c) {
-      c = { id: uid(), name, country:'', region:'', lat:'', lng:'', weather:'', mapImage:'', status:'candidate', note:'' };
-      put({ sheet:'Cities', op:'upsert', key:['id'], row:c });
-      if (!quiet) log.push(`新城市「${name}」：記得補上區域、座標和天氣（可用城市提示詞）`);
-    }
-    return cityByName(name);
-  };
-  const holId = it => { if (it.holiday) { const h = db.Holidays.find(x => x.name === it.holiday); if (h) return h.id; } return defaultHolidayId; };
-  const addCityToHoliday = (hid, cid) => {
-    const h = db.Holidays.find(x => x.id === hid); if (!h) return;
-    const list = arr(h.cities); if (!list.includes(cid)) put({ sheet:'Holidays', op:'upsert', key:['id'], row:{ id:h.id, cities:[...list, cid] } });
-  };
-  const fkey = f => [f.airline, f.out && f.out.date, f.back && f.back.date, arr(f.out && f.out.flights).join(',')].join('|');
-
-  for (const it of items) {
-    if (!it || typeof it !== 'object') continue;
-    if (it.type === 'city') {
-      const c = ensureCity(it.name, true); const row = { id:c.id };
-      ['country','region','lat','lng','weather','mapImage','status','note'].forEach(k => { if (it[k] !== undefined && it[k] !== null && it[k] !== '') row[k] = it[k]; });
-      put({ sheet:'Cities', op:'upsert', key:['id'], row }); log.push(`城市：${it.name}`);
-    } else if (it.type === 'holiday') {
-      const h = db.Holidays.find(x => x.name === it.name);
-      const cities = arr(it.cities).map(n => ensureCity(n).id);
-      put({ sheet:'Holidays', op:'upsert', key:['id'], row:{ id: h ? h.id : uid(), name: it.name, start: it.start||'', end: it.end||'', members: arr(it.members), cities } });
-      log.push(`假期：${it.name}`);
-    } else if (it.type === 'shuttle') {
-      put({ sheet:'Shuttles', op:'upsert', key:['airport'], row:{ airport: it.airport, day: it.day, night: it.night } });
-      log.push(`接駁：${it.airport} 日間 ${it.day}／夜間 ${it.night}`);
-    } else if (it.type === 'flight') {
-      if (!it.city) { log.push('略過一筆機票：沒有城市'); continue; }
-      const c = ensureCity(it.city), hid = holId(it);
-      let f = db.Flights.find(x => x.cityId === c.id && fkey(x) === fkey(it));
-      if (!f) { f = { id: uid(), cityId: c.id, airline: it.airline||'', from: it.from||'', to: it.to||'', out: it.out||{}, back: it.back||{} }; put({ sheet:'Flights', op:'upsert', key:['id'], row:f }); }
-      const total = num(it.price_total) ?? ((num(it.price_out) ?? 0) + (num(it.price_back) ?? 0) || null);
-      put({ sheet:'FlightPrices', op:'append', row:{ id: uid(), flightId: f.id, holidayId: hid||'', cabin: it.cabin||'經濟', fareOut: it.fare_out||'', fareBack: it.fare_back||'',
-        priceOut: it.price_out ?? '', priceBack: it.price_back ?? '', total: total ?? '', currency: it.currency||'TWD', baggage: it.baggage||'', checkedAt: it.checked_at||today() } });
-      if (hid) addCityToHoliday(hid, c.id);
-      log.push(`機票：${it.city}・${it.airline}・${it.cabin}　${money(toTwd(total, it.currency||'TWD'))}`);
-    } else if (it.type === 'hotel') {
-      if (!it.city || !it.name) { log.push('略過一筆住宿：沒有城市或名稱'); continue; }
-      const c = ensureCity(it.city), hid = holId(it);
-      let h = db.Hotels.find(x => x.cityId === c.id && x.name === it.name);
-      const row = { id: h ? h.id : uid(), cityId: c.id, name: it.name };
-      const fieldMap = { summary:'summary', source:'source', url:'url', rooms:'rooms', beds:'beds', bed_types:'bedTypes', toilets:'toilets', showers:'showers', floor:'floor', metro:'metro', rating:'rating', reviews:'reviews', pros:'pros', cons:'cons' };
-      Object.keys(fieldMap).forEach(k => { if (it[k] !== undefined && it[k] !== null && it[k] !== '') row[fieldMap[k]] = it[k]; });
-      put({ sheet:'Hotels', op:'upsert', key:['id'], row });
-      if (num(it.price_total) !== null) put({ sheet:'HotelPrices', op:'append', row:{ id: uid(), hotelId: row.id, holidayId: hid||'', checkin: it.checkin||'', checkout: it.checkout||'', total: it.price_total, currency: it.currency||'TWD', checkedAt: it.checked_at||today() } });
-      if (hid) addCityToHoliday(hid, c.id);
-      log.push(`住宿：${it.city}・${it.name}　${money(toTwd(num(it.price_total), it.currency||'TWD'))}`);
-    } else {
-      log.push(`略過不認得的資料（type: ${it.type || '空白'}）`);
-    }
-  }
-  return { ops, log };
-}
-
-/* ===== 資料查詢 ===== */
-const H = () => DB.Holidays.find(h => h.id === state.holidayId) || DB.Holidays[0];
-const members = () => arr(H() && H().members);
-const headcount = () => Math.max(1, members().length);
-const cityById = id => DB.Cities.find(c => c.id === id);
-const holidayCities = () => arr(H() && H().cities).map(cityById).filter(Boolean);
-function toTwd(amount, cur){ const a = num(amount); if (a === null) return null; const r = FX[cur || 'TWD']; return r ? a * r : null; }
-function cabinRank(c){ const i = CABIN_ORDER.indexOf(c); return i < 0 ? 99 : i; }
-
-/* 某航班在這次假期的各艙等價格：最新一筆＋前一筆 */
-function priceGroups(flightId){
-  const hid = H() && H().id;
-  let rows = DB.FlightPrices.filter(p => p.flightId === flightId && p.holidayId === hid), ref = false;
-  if (!rows.length) { rows = DB.FlightPrices.filter(p => p.flightId === flightId); ref = rows.length > 0; }
-  const g = {};
-  rows.forEach((p, i) => { const key = `${flightId}|${p.cabin}|${p.fareOut}|${p.fareBack}`; (g[key] = g[key] || []).push({ ...p, _i:i }); });
-  return Object.entries(g).map(([key, list]) => {
-    list.sort((a,b) => (a.checkedAt||'').localeCompare(b.checkedAt||'') || a._i - b._i);
-    return { key, latest: list.at(-1), prev: list.length > 1 ? list.at(-2) : null, ref };
-  }).sort((a,b) => cabinRank(a.latest.cabin) - cabinRank(b.latest.cabin) || (num(a.latest.total)||0) - (num(b.latest.total)||0));
-}
-function hotelPrice(hotelId){
-  const hid = H() && H().id;
-  let rows = DB.HotelPrices.filter(p => p.hotelId === hotelId && p.holidayId === hid), ref = false;
-  if (!rows.length) { rows = DB.HotelPrices.filter(p => p.hotelId === hotelId); ref = rows.length > 0; }
-  const list = rows.map((p,i) => ({ ...p, _i:i })).sort((a,b) => (a.checkedAt||'').localeCompare(b.checkedAt||'') || a._i - b._i);
-  return list.length ? { latest: list.at(-1), prev: list.length > 1 ? list.at(-2) : null, ref } : null;
-}
-const hiddenIds = () => arr(H() && H().hidden);
-const bookedHotel = cid => ((H() && H().booked) || {})[cid] || null;
-const flightsOf = (cid, all) => DB.Flights.filter(f => f.cityId === cid && (all || !hiddenIds().includes(f.id)));
-const hotelsOf = (cid, all) => DB.Hotels.filter(h => h.cityId === cid && (all || !hiddenIds().includes(h.id)));
-async function setHoliday(patch){ await send([{ sheet:'Holidays', op:'upsert', key:['id'], row:{ id: H().id, ...patch } }]); }
-function cityMin(cid){
-  let best = null, bestEco = null;
-  flightsOf(cid).forEach(f => priceGroups(f.id).forEach(g => {
-    const t = toTwd(g.latest.total, g.latest.currency); if (t === null) return;
-    if (best === null || t < best) best = t;
-    if (g.latest.cabin === '經濟' && (bestEco === null || t < bestEco)) bestEco = t;
-  }));
-  return bestEco ?? best;
-}
-function cityInfo(cid){
-  const fs = flightsOf(cid);
-  const direct = fs.some(f => !(f.out && f.out.via));
-  const durs = fs.map(f => mins(f.out && f.out.duration)).filter(x => x !== null);
-  const dates = fs.map(f => `${md(f.out && f.out.date)}–${md(f.back && f.back.date)}`);
-  const froms = [...new Set(fs.map(f => f.from).filter(Boolean))];
-  const airlines = [...new Set(fs.map(f => f.airline).filter(Boolean))];
-  return { airlines, direct, transfer: fs.some(f => f.out && f.out.via), dur: durs.length ? Math.min(...durs) : null, dates:[...new Set(dates)], froms, hasFlights: fs.length > 0 };
-}
-function choiceOf(member){
-  const hid = H() && H().id;
-  return DB.Choices.find(c => c.holidayId === hid && c.member === member) || { holidayId: hid, member, ranking: null, picks: {} };
-}
-function rankingOf(member){
-  const ids = holidayCities().map(c => c.id);
-  const saved = arr(choiceOf(member).ranking).filter(id => ids.includes(id));
-  return [...saved, ...ids.filter(id => !saved.includes(id))];
-}
-function hasRanking(member){ return arr(choiceOf(member).ranking).length > 0; }
-const isNight = (t, leg) => { if (!t) return false; const h = Number(t.slice(0,2)); return leg === 'out' ? h < 8 : (h < 6 || h >= 22); };
-function shuttleFor(f){ return f ? DB.Shuttles.find(s => s.airport === f.from) : null; }
-function costFor(cid, member){
-  const p = (choiceOf(member).picks || {})[cid] || {};
-  const n = headcount(); const out = { flight:null, hotel:null, shuttle:0, legs:[] };
-  let f = null;
-  if (p.flight) {
-    const fid = p.flight.split('|')[0]; f = DB.Flights.find(x => x.id === fid);
-    const g = priceGroups(fid).find(g => g.key === p.flight);
-    if (g) out.flight = toTwd(g.latest.total, g.latest.currency);
-  }
-  const hotelId = bookedHotel(cid) || p.hotel;
-  if (hotelId) { const hp = hotelPrice(hotelId); if (hp) out.hotel = toTwd(hp.latest.total, hp.latest.currency) / n; }
-  const sh = shuttleFor(f);
-  if (sh) {
-    if (p.shOut) { const night = isNight(f.out && f.out.dep, 'out'); out.shuttle += (num(night ? sh.night : sh.day) || 0) / n; out.legs.push(night ? '去程夜間' : '去程日間'); }
-    if (p.shBack) { const night = isNight(f.back && f.back.arr, 'back'); out.shuttle += (num(night ? sh.night : sh.day) || 0) / n; out.legs.push(night ? '回程夜間' : '回程日間'); }
-  }
-  out.total = (out.flight || 0) + (out.hotel || 0) + out.shuttle;
-  out.any = out.flight !== null || out.hotel !== null || out.shuttle > 0;
   return out;
 }
-function likesOf(target){ const hid = H() && H().id; return DB.Likes.filter(l => l.holidayId === hid && l.target === target && String(l.on) === '1').map(l => l.member); }
-function bordaScores(){
-  const ids = holidayCities().map(c => c.id), s = {}; ids.forEach(id => s[id] = 0); let voters = 0;
-  members().forEach(m => { if (!hasRanking(m)) return; voters++; const r = rankingOf(m); r.forEach((id, i) => s[id] += r.length - i); });
-  return { s, voters };
-}
 
-/* 截圖縮小成長邊 2000px 的 JPEG，再轉成 base64 */
-function shrink(file){
-  return new Promise((ok, fail) => {
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      const k = Math.min(1, 2000 / Math.max(img.width, img.height));
-      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      ok({ mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] });
-    };
-    img.onerror = () => fail(new Error('讀不到圖片：' + file.name));
-    img.src = url;
+function doGet(e) {
+  if (!ss_()) return json_({ ok: false, error: 'no-sheet' });
+  const p = (e && e.parameter) || {};
+  const role = role_(p.pw);
+  if (!role) return json_({ ok: false, error: 'auth' });
+  const ss = ss_();
+  const data = {};
+  Object.keys(SHEETS).forEach(name => {
+    const sh = ss.getSheetByName(name);
+    data[name] = sh ? readSheet_(sh) : [];
   });
+  return json_({ ok: true, role: role, data: data, fx: readFx_(), fxDate: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd') });
 }
 
-/* ===== 寫入動作 ===== */
-async function savePick(cid, patch){
-  const ch = choiceOf(state.me); const picks = { ...(ch.picks || {}) };
-  picks[cid] = { ...(picks[cid] || {}), ...patch };
-  await send([{ sheet:'Choices', op:'upsert', key:['holidayId','member'], row:{ holidayId: H().id, member: state.me, ranking: ch.ranking || null, picks, updatedAt: new Date().toISOString() } }]);
-}
-async function saveRanking(r){
-  const ch = choiceOf(state.me);
-  await send([{ sheet:'Choices', op:'upsert', key:['holidayId','member'], row:{ holidayId: H().id, member: state.me, ranking: r, picks: ch.picks || {}, updatedAt: new Date().toISOString() } }]);
-}
-async function toggleLike(target){
-  const on = likesOf(target).includes(state.me);
-  await send([{ sheet:'Likes', op:'upsert', key:['holidayId','member','target'], row:{ holidayId: H().id, member: state.me, target, on: on ? '0' : '1' } }]);
-  render();
-}
-async function addComment(target, text){
-  if (!text.trim()) return;
-  await send([{ sheet:'Comments', op:'append', row:{ id: uid(), holidayId: H().id, member: state.me, target, text: text.trim(), time: new Date().toISOString() } }]);
-  render();
-}
-
-/* ===== 畫面共用 ===== */
-function priceTag(latest, prev, ref){
-  const t = toTwd(latest.total, latest.currency);
-  let html = `<div class="price">${money(t)}`;
-  if (latest.currency && latest.currency !== 'TWD') html += `<div class="muted">${esc(latest.currency)} ${num(latest.total)?.toLocaleString('en-US')}</div>`;
-  if (prev) {
-    const d = t - toTwd(prev.total, prev.currency);
-    if (Math.round(d) !== 0) html += `<div class="diff ${d < 0 ? 'down' : 'up'}">比上次 ${d < 0 ? '−' : '+'}${Math.abs(Math.round(d)).toLocaleString('en-US')}</div>`;
+function doPost(e) {
+  if (!ss_()) return json_({ ok: false, error: 'no-sheet' });
+  let body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'bad-json' }); }
+  const role = role_(body.pw);
+  if (!role) return json_({ ok: false, error: 'auth' });
+  if (body.action === 'extract') {
+    if (role !== 'admin') return json_({ ok: false, error: 'forbidden' });
+    return json_(extract_(body));
   }
-  html += '</div>';
-  const age = daysSince(latest.checkedAt);
-  let meta = latest.checkedAt ? `${md(latest.checkedAt)} 查價` : '';
-  if (ref) meta = '參考價（其他假期）・' + meta;
-  const stale = age !== null && age > STALE_DAYS;
-  return { html, meta, stale };
-}
-function likeBtn(target){
-  const who = likesOf(target), on = who.includes(state.me);
-  return `<button class="likebtn ${on ? 'on' : ''}" data-like="${esc(target)}">${on ? '♥' : '♡'} ${who.length || '喜歡'}</button>${who.length ? ` <span class="likes">${who.map(esc).join('、')}</span>` : ''}`;
+  if (body.action !== 'batch' || !Array.isArray(body.ops)) return json_({ ok: false, error: 'bad-action' });
+
+  for (const op of body.ops) {
+    if (!SHEETS[op.sheet]) return json_({ ok: false, error: 'bad-sheet: ' + op.sheet });
+    if (role !== 'admin' && FAMILY_WRITABLE.indexOf(op.sheet) < 0) return json_({ ok: false, error: 'forbidden' });
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = ss_();
+    body.ops.forEach(op => applyOp_(ss.getSheetByName(op.sheet), headersFor_(ss.getSheetByName(op.sheet), op.row), op));
+  } finally {
+    lock.releaseLock();
+  }
+  return json_({ ok: true });
 }
 
-/* ===== 首頁 ===== */
-function renderHome(){
-  const h = H(); const cities = holidayCities();
-  const regions = ['全部', ...new Set(cities.map(c => c.region).filter(Boolean))];
-  if (!regions.includes(state.region)) state.region = '全部';
-  const { s } = bordaScores();
-  let list = cities.filter(c => state.region === '全部' || c.region === state.region).map(c => ({ c, min: cityMin(c.id), info: cityInfo(c.id) }));
-  if (state.sort === 'price') list.sort((a,b) => (a.min ?? 1e12) - (b.min ?? 1e12));
-  if (state.sort === 'time') list.sort((a,b) => (a.info.dur ?? 1e9) - (b.info.dur ?? 1e9));
-  if (state.sort === 'vote') list.sort((a,b) => (s[b.c.id]||0) - (s[a.c.id]||0));
-  const myRank = rankingOf(state.me);
-
-  let html = `<div class="muted" style="margin-bottom:8px">${h.start ? `${md(h.start)}–${md(h.end)}・` : ''}${members().length} 人・住宿和接駁依人數平分</div>
-  <div id="map"></div><div class="muted" id="mapNote">綠框是這次的候選城市，灰框是去過的城市。點圖釘看詳細。</div>
-  <div class="chips">${regions.map(r => `<button class="chip ${r === state.region ? 'on' : ''}" data-region="${esc(r)}">${esc(r)}</button>`).join('')}</div>
-  <div class="row" style="margin-bottom:10px"><span class="muted">${list.length} 個城市</span>
-    <select id="sortSel" style="width:auto"><option value="price">機票價格低到高</option><option value="time">飛行時間短到長</option><option value="vote">大家的志願</option></select></div>`;
-  if (!cities.length) html += `<div class="card">這次假期還沒有候選城市。到「管理」匯入機票或住宿資料，城市就會出現在這裡。</div>`;
-  list.forEach(({ c, min, info }) => {
-    const likes = likesOf('city:' + c.id);
-    const r = myRank.indexOf(c.id) + 1;
-    html += `<div class="card citycard" data-city="${esc(c.id)}">
-      <div class="row"><span class="big">${esc(c.name)} <span class="muted">${esc(c.country)}</span></span>${min !== null ? `<span class="price">${money(min)} 起<div class="muted" style="font-weight:400">機票／人</div></span>` : ''}</div>
-      <div style="margin:4px 0">
-        ${info.dates.map(d => `<span class="pill">${esc(d)}</span>`).join('')}
-        ${info.airlines.map(a => `<span class="pill">✈︎ ${esc(a)}</span>`).join('')}
-        ${info.froms.map(f => `<span class="pill">${esc(f)} 出發</span>`).join('')}
-        ${info.hasFlights ? `<span class="pill ${info.direct ? 'accent' : ''}">${info.direct ? '有直飛' : '需轉機'}</span>` : ''}
-        ${info.dur !== null ? `<span class="pill">最快 ${fmtMin(info.dur)}</span>` : ''}
-        ${bookedHotel(c.id) ? '<span class="pill accent">住宿已訂 ✓</span>' : hotelsOf(c.id).length ? `<span class="pill">${hotelsOf(c.id).length} 間住宿</span>` : ''}
-      </div>
-      ${c.weather ? `<div class="muted">☀︎ ${esc(c.weather)}</div>` : ''}
-      <div class="row" style="margin-top:6px"><span class="muted">${hasRanking(state.me) ? `我的第 ${r} 志願` : ''}</span><span class="muted">${likes.length ? '♥ ' + likes.map(esc).join('、') : ''}</span></div>
-    </div>`;
-  });
-  $('#app').innerHTML = html;
-  $('#sortSel').value = state.sort;
-  drawMap(cities);
-}
-function drawMap(cities){
-  if (map) { map.remove(); map = null; }
-  const el = $('#map'); if (!el) return;
-  if (typeof L === 'undefined') { el.style.display = 'none'; const n = $('#mapNote'); if (n) n.style.display = 'none'; return; }
-  map = L.map(el, { scrollWheelZoom: false, worldCopyJump: true }).setView([30, 60], 2);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, attribution: '© OpenStreetMap' }).addTo(map);
-  const pts = [];
-  const add = (c, visited) => {
-    const lat = num(c.lat), lng = num(c.lng); if (lat === null || lng === null) return;
-    const min = visited ? null : cityMin(c.id);
-    const icon = L.divIcon({ className:'', html:`<div class="pin ${visited ? 'visited' : ''}">${esc(c.name)}${min !== null ? '<br>' + wan(min) + ' 起' : ''}</div>`, iconSize:[0,0] });
-    L.marker([lat, lng], { icon }).addTo(map).on('click', () => go('#/city/' + c.id));
-    if (!visited) pts.push([lat, lng]);
-  };
-  const ids = cities.map(c => c.id);
-  DB.Cities.filter(c => c.status === 'visited' && !ids.includes(c.id)).forEach(c => add(c, true));
-  cities.forEach(c => add(c, false));
-  if (pts.length === 1) map.setView(pts[0], 5);
-  else if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 5 });
+// 讀取工作表第一列的欄位名稱；如果寫入的資料有新欄位，自動加在最後面（之後加功能不用再改後端）
+function headersFor_(sh, row) {
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].filter(h => h !== '');
+  const missing = Object.keys(row || {}).filter(k => headers.indexOf(k) < 0);
+  if (missing.length) {
+    sh.getRange(1, headers.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    sh.getRange(1, headers.length + 1, sh.getMaxRows(), missing.length).setNumberFormat('@');
+    return headers.concat(missing);
+  }
+  return headers;
 }
 
-/* ===== 城市頁 ===== */
-function legHtml(label, l){
-  if (!l || !l.date) return '';
-  const extra = [fmtDur(l.duration), l.via ? `${esc(l.via)}轉機` : '直飛'].filter(Boolean).join('・');
-  const fl = arr(l.flights), ac = arr(l.aircraft), n = Math.max(fl.length, ac.length);
-  const segs = Array.from({ length: n }, (_, i) => [fl.at(i), ac.at(i)].filter(Boolean).map(esc).join(' ')).filter(Boolean);
-  return `<div class="leg"><span class="pill">${label}</span> ${md(l.date)} ${esc(l.dep||'')} → ${esc(l.arr||'')}${num(l.arr_plus_days) ? `<sup>+${num(l.arr_plus_days)}</sup>` : ''} <span class="muted">${extra}</span>
-    ${segs.length ? `<div class="muted" style="margin-left:46px">✈︎ ${segs.join('　')}</div>` : ''}</div>`;
+function toCell_(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
 }
-function renderCity(cid){
-  const c = cityById(cid); if (!c) { go('#/'); return; }
-  const pick = (choiceOf(state.me).picks || {})[cid] || {};
-  const n = headcount();
-  let html = `<button class="link" onclick="go('#/')">← 所有目的地</button>
-    <h2>${esc(c.name)} <span class="muted">${esc(c.country)}</span></h2>
-    ${c.weather ? `<div class="card">☀︎ ${esc(c.weather)}</div>` : ''}
-    <div style="margin-bottom:8px">${likeBtn('city:' + cid)}</div>`;
 
-  // 機票
-  const fs = flightsOf(cid);
-  html += `<h3>機票 <span class="muted">每人來回，點選你想坐的艙等</span></h3>`;
-  if (!fs.length) html += `<div class="card muted">還沒有機票資料。</div>`;
-  fs.forEach(f => {
-    const groups = priceGroups(f.id);
-    html += `<div class="card"><div class="row"><b>${esc(f.airline)}</b><span class="muted">${esc(f.from)} → ${esc(f.to)}</span></div>
-      ${ROLE === 'admin' ? `<div style="text-align:right"><button class="link" data-hide="${esc(f.id)}">移除這個航班</button></div>` : ''}
-      ${legHtml('去程', f.out)}${legHtml('回程', f.back)}`;
-    if (groups.length > 1) {
-      const eco = groups.find(g => g.latest.cabin === '經濟'), biz = groups.find(g => g.latest.cabin === '商務');
-      if (eco && biz) html += `<div class="muted" style="margin-top:4px">升等商務，每人多付 ${money(toTwd(biz.latest.total, biz.latest.currency) - toTwd(eco.latest.total, eco.latest.currency))}</div>`;
+function applyOp_(sh, headers, op) {
+  const row = headers.map(h => toCell_(op.row[h]));
+  if (op.op === 'append') {
+    sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setNumberFormat('@').setValues([row]);
+    return;
+  }
+  if (op.op === 'upsert') {
+    const keys = op.key || ['id'];
+    const idx = keys.map(k => headers.indexOf(k));
+    const values = sh.getDataRange().getDisplayValues();
+    for (let i = 1; i < values.length; i++) {
+      if (idx.every((c, j) => values[i][c] === toCell_(op.row[keys[j]]))) {
+        // 只覆寫有提供的欄位
+        const merged = values[i].slice(0, headers.length);
+        headers.forEach((h, c) => { if (h in op.row) merged[c] = toCell_(op.row[h]); });
+        sh.getRange(i + 1, 1, 1, headers.length).setValues([merged]);
+        return;
+      }
     }
-    groups.forEach(g => {
-      const p = g.latest, t = priceTag(p, g.prev, g.ref), sel = pick.flight === g.key;
-      const fares = [p.fareOut, p.fareBack].filter(Boolean);
-      html += `<label class="opt ${sel ? 'sel' : ''}"><input type="radio" name="fl" data-flight="${esc(g.key)}" ${sel ? 'checked' : ''}>
-        <div class="grow"><b>${esc(p.cabin)}</b> <span class="muted">${fares.length === 2 && fares[0] === fares[1] ? esc(fares[0]) : fares.map(esc).join('／')}</span>
-          <div class="muted">行李：${p.baggage ? esc(p.baggage) : '未提供'}${t.meta ? '・' + t.meta : ''}</div>
-          ${t.stale ? '<span class="pill warn">價格可能已變動</span>' : ''}</div>${t.html}</label>`;
-    });
-    html += `</div>`;
+    sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length).setNumberFormat('@').setValues([row]);
+  }
+}
+
+/**
+ * 把截圖交給 Gemini 整理成 JSON。
+ * API 金鑰放在「專案設定」→「指令碼屬性」的 GEMINI_API_KEY，不寫在程式碼裡。
+ * 模型名稱放在 Settings 工作表的 GEMINI_MODEL，Google 推出新模型時改這一格就好。
+ */
+function extract_(body) {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!key) return { ok: false, error: '還沒設定 GEMINI_API_KEY（Apps Script →專案設定→指令碼屬性）' };
+  const model = getSetting_('GEMINI_MODEL') || 'gemini-3.6-flash';
+  const parts = (body.images || []).map(img => ({ inline_data: { mime_type: img.mime, data: img.data } }));
+  parts.push({ text: String(body.prompt || '') });
+  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-goog-api-key': key },
+    muteHttpExceptions: true,
+    payload: JSON.stringify({
+      contents: [{ role: 'user', parts: parts }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json' }
+    })
   });
-
-  // 住宿
-  let hs = hotelsOf(cid).map(h => ({ h, p: hotelPrice(h.id) }));
-  if (state.hotelSort === 'price') hs.sort((a,b) => (a.p ? toTwd(a.p.latest.total, a.p.latest.currency) : 1e12) - (b.p ? toTwd(b.p.latest.total, b.p.latest.currency) : 1e12));
-  if (state.hotelSort === 'rating') hs.sort((a,b) => (num(b.h.rating) ?? -1) - (num(a.h.rating) ?? -1));
-  html += `<h3 class="row"><span>住宿 <span class="muted">總價÷${n} 人</span></span>
-    <select id="hotelSort" style="width:auto;font-size:13px;padding:4px 6px"><option value="price">價格低到高</option><option value="rating">評分高到低</option></select></h3>`;
-  if (c.mapImage) html += `<img src="${esc(c.mapImage)}" alt="${esc(c.name)}住宿位置地圖" style="width:100%;border-radius:12px;border:1px solid var(--line);margin-bottom:10px">`;
-  if (!hs.length) html += `<div class="card muted">還沒有住宿資料。</div>`;
-  const bk = bookedHotel(cid);
-  const hotelCard = ({ h, p }) => {
-    const isBooked = bk === h.id, sel = isBooked || (!bk && pick.hotel === h.id);
-    const t = p ? priceTag(p.latest, p.prev, p.ref) : null;
-    const tot = p ? toTwd(p.latest.total, p.latest.currency) : null;
-    const icons = [h.rooms && `${h.rooms} 房`, h.beds && `${h.beds} 床`, (h.toilets || h.showers) && `${h.toilets || '?'} 衛 ${h.showers || '?'} 浴`, h.metro && `地鐵 ${h.metro}`, h.rating && `★ ${h.rating}${h.reviews ? `（${h.reviews} 則）` : ''}`].filter(Boolean);
-    const admin = ROLE === 'admin' ? `<div class="row" style="margin-top:8px;justify-content:flex-end;gap:14px">
-        ${isBooked ? `<button class="link" data-unbook="${esc(h.id)}">取消已訂</button>` : `<button class="link" data-book="${esc(h.id)}">設為已訂</button>`}
-        ${isBooked ? '' : `<button class="link" data-hide="${esc(h.id)}">移除</button>`}</div>` : '';
-    return `<div class="card" ${isBooked ? 'style="border:2px solid var(--accent)"' : ''}>
-      ${isBooked ? '<div style="margin-bottom:6px"><span class="pill accent">已訂 ✓ 大家的開銷都用這間計算</span></div>' : ''}
-      <label class="opt ${sel ? 'sel' : ''}" style="margin-top:0">${bk ? '' : `<input type="radio" name="ht" data-hotel="${esc(h.id)}" ${sel ? 'checked' : ''}>`}
-      <div class="grow"><b>${esc(h.name)}</b><div class="muted">${esc(h.summary || '')}</div></div>
-      ${t ? t.html : '<div class="price muted">未查價</div>'}</label>
-      <div class="icons">${icons.map(i => `<span>${esc(i)}</span>`).join('')}</div>
-      ${tot !== null ? `<div class="row"><span class="muted">${n} 人分攤，每人${t.meta ? '・' + t.meta : ''}</span><b>${money(tot / n)}</b></div>` : ''}
-      ${t && t.stale && !isBooked ? '<span class="pill warn">價格可能已變動</span>' : ''}
-      <details><summary>優缺點與床型</summary>
-        ${h.bedTypes ? `<div style="font-size:14px;margin-top:6px">床型：${esc(h.bedTypes)}${h.floor ? `・樓層：${esc(h.floor)}` : ''}</div>` : ''}
-        ${arr(h.pros).length ? `<ul>${arr(h.pros).map(x => `<li>✓ ${esc(x)}</li>`).join('')}</ul>` : ''}
-        ${arr(h.cons).length ? `<ul>${arr(h.cons).map(x => `<li>✗ ${esc(x)}</li>`).join('')}</ul>` : ''}
-      </details>
-      <div class="row" style="margin-top:6px"><div>${likeBtn('hotel:' + h.id)}</div>${h.url ? `<a href="${esc(h.url)}" target="_blank" rel="noopener">在 ${esc(h.source || '網站')} 查看 ↗</a>` : ''}</div>
-      ${admin}
-    </div>`;
-  };
-  if (bk) {
-    const booked = hs.find(x => x.h.id === bk), others = hs.filter(x => x.h.id !== bk);
-    if (booked) html += hotelCard(booked);
-    if (others.length) html += `<details style="margin-bottom:12px"><summary>其他 ${others.length} 間當時的選項</summary><div style="margin-top:8px">${others.map(hotelCard).join('')}</div></details>`;
-  } else {
-    html += hs.map(hotelCard).join('');
-  }
-  const removed = [...hotelsOf(cid, true), ...flightsOf(cid, true)].filter(x => hiddenIds().includes(x.id));
-  if (ROLE === 'admin' && removed.length) html += `<details style="margin-bottom:12px"><summary>已移除的選項（${removed.length}）</summary><div class="card" style="margin-top:8px">${removed.map(x => `<div class="row" style="padding:4px 0"><span>${esc(x.name || (x.airline + ' ' + (x.from||'') + '→' + (x.to||'')))}</span><button class="link" data-unhide="${esc(x.id)}">放回來</button></div>`).join('')}</div></details>`;
-
-  // 接駁
-  const pf = pick.flight ? DB.Flights.find(x => x.id === pick.flight.split('|')[0]) : null;
-  const sh = shuttleFor(pf);
-  html += `<h3>機場接駁 <span class="muted">一台車÷${n} 人</span></h3><div class="card">`;
-  if (!pf) html += `<div class="muted">先選一個機票艙等，才知道從哪個機場出發。</div>`;
-  else if (!sh) html += `<div class="muted">${esc(pf.from)} 還沒設定接駁價格（到試算表 Shuttles 新增）。</div>`;
-  else {
-    const no = isNight(pf.out && pf.out.dep, 'out'), nb = isNight(pf.back && pf.back.arr, 'back');
-    html += `<label class="checks"><input type="checkbox" data-sh="shOut" ${pick.shOut ? 'checked' : ''}> 去程到 ${esc(pf.from)}：${money(num(no ? sh.night : sh.day))}${no ? '（夜間加價）' : ''}</label>
-      <label class="checks" style="margin-top:6px"><input type="checkbox" data-sh="shBack" ${pick.shBack ? 'checked' : ''}> 回程從 ${esc(pf.from)}：${money(num(nb ? sh.night : sh.day))}${nb ? '（夜間加價）' : ''}</label>`;
-  }
-  html += `</div>`;
-
-  // 留言
-  const cm = DB.Comments.filter(x => x.holidayId === H().id && x.target === 'city:' + cid).sort((a,b) => (a.time||'').localeCompare(b.time||''));
-  html += `<h3>留言</h3><div class="card">${cm.map(x => `<div class="comment"><b>${esc(x.member)}</b> <span class="muted">${md((x.time||'').slice(0,10))}</span><div>${esc(x.text)}</div></div>`).join('') || '<div class="muted">還沒有留言。</div>'}
-    <div class="row" style="margin-top:8px;gap:8px"><input type="text" id="cmText" placeholder="想說什麼？例如：神戶可以順便去大阪"><button class="primary" id="cmSend">送出</button></div></div>`;
-
-  $('#app').innerHTML = html;
-  $('#hotelSort').value = state.hotelSort;
-  renderCostbar(cid);
-}
-function renderCostbar(cid){
-  const bar = $('#costbar');
-  if (!cid) { bar.hidden = true; return; }
-  const k = costFor(cid, state.me);
-  bar.hidden = false;
-  bar.innerHTML = `<div class="in"><div class="row"><span>${esc(state.me)} 的開銷</span><span class="total">${k.any ? money(k.total) : '還沒選'}</span></div>
-    <div class="muted">機票 ${k.flight !== null ? money(k.flight) : '未選'}・住宿 ${k.hotel !== null ? money(k.hotel) : '未選'}・接駁 ${k.shuttle ? money(k.shuttle) : '不加'}</div></div>`;
+  const code = res.getResponseCode();
+  let data;
+  try { data = JSON.parse(res.getContentText()); } catch (e) { return { ok: false, error: 'Gemini 回傳格式錯誤（' + code + '）' }; }
+  if (code !== 200) return { ok: false, error: 'Gemini 錯誤 ' + code + '：' + ((data.error && data.error.message) || '') };
+  const cand = (data.candidates || [])[0];
+  const text = cand && cand.content && (cand.content.parts || []).map(p => p.text || '').join('');
+  if (!text) return { ok: false, error: 'Gemini 沒有回傳內容' };
+  return { ok: true, text: text };
 }
 
-/* ===== 大家的想法 ===== */
-function renderEveryone(){
-  const cities = holidayCities(); const my = rankingOf(state.me);
-  const { s, voters } = bordaScores(); const max = Math.max(1, ...Object.values(s));
-  let html = `<h2>我的志願序</h2><div class="muted" style="margin-bottom:8px">用 ↑↓ 排出你最想去的順序，按「儲存」後大家就看得到。</div><div id="rankList">`;
-  my.forEach((id, i) => { const c = cityById(id); html += `<div class="rank"><span class="n">${i+1}</span><span class="grow">${esc(c.name)}</span><button data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="往上">↑</button><button data-down="${i}" ${i === my.length-1 ? 'disabled' : ''} aria-label="往下">↓</button></div>`; });
-  html += `</div><button class="primary" id="saveRank" style="width:100%;margin-top:6px">${hasRanking(state.me) ? '更新我的志願序' : '儲存我的志願序'}</button>`;
-
-  html += `<h3>大家的志願 <span class="muted">${voters} 人已排序；第 1 志願得最多分</span></h3><div class="card">`;
-  cities.slice().sort((a,b) => (s[b.id]||0) - (s[a.id]||0)).forEach(c => {
-    html += `<div style="margin:6px 0"><div class="row"><span>${esc(c.name)}</span><span class="muted">${s[c.id]||0} 分</span></div><div class="bar" style="width:${Math.max(2, (s[c.id]||0) / max * 100)}%"></div></div>`;
-  });
-  html += `</div><h3>每個人的選擇</h3>`;
-  members().forEach(m => {
-    const ch = choiceOf(m), r = rankingOf(m);
-    html += `<div class="card"><div class="row"><b>${esc(m)}</b><span class="muted">${ch.updatedAt ? md(ch.updatedAt.slice(0,10)) + ' 更新' : '還沒選'}</span></div>`;
-    if (hasRanking(m)) html += `<div style="margin:4px 0">${r.map((id,i) => `<span class="pill ${i === 0 ? 'accent' : ''}">${i+1}. ${esc(cityById(id).name)}</span>`).join('')}</div>`;
-    const rows = Object.keys(ch.picks || {}).filter(cid => cityById(cid) && cities.some(c => c.id === cid)).map(cid => {
-      const p = ch.picks[cid], k = costFor(cid, m);
-      const g = p.flight ? priceGroups(p.flight.split('|')[0]).find(g => g.key === p.flight) : null;
-      const hid2 = bookedHotel(cid) || p.hotel; const ht = hid2 ? DB.Hotels.find(h => h.id === hid2) : null;
-      return `<tr><td>${esc(cityById(cid).name)}</td><td>${g ? esc(g.latest.cabin) : '—'}</td><td>${ht ? esc(ht.name) : '—'}</td><td style="text-align:right">${k.any ? money(k.total) : '—'}</td></tr>`;
-    });
-    if (rows.length) html += `<table class="t"><tr><th>城市</th><th>艙等</th><th>住宿</th><th style="text-align:right">開銷</th></tr>${rows.join('')}</table>`;
-    html += `</div>`;
-  });
-  $('#app').innerHTML = html;
-  window._rank = my.slice();
+// 在 Apps Script 編輯器手動執行，測試金鑰和模型名稱是否正確
+function testGemini() {
+  Logger.log(JSON.stringify(extract_({ images: [], prompt: '只輸出 JSON：[{"ok":true}]' })));
 }
-
-/* ===== 管理 ===== */
-function renderAdmin(){
-  if (ROLE !== 'admin') {
-    $('#app').innerHTML = `<h2>管理</h2><div class="card form"><div class="muted">匯入資料需要管理密碼。</div><label>管理密碼</label><input type="password" id="adminPw"><button class="primary" id="adminGo" style="margin-top:10px">進入</button></div>`;
-    return;
-  }
-  const hs = DB.Holidays;
-  let html = `<h2>管理</h2>${DEMO ? '<div class="banner">目前是示範模式：資料只存在這台裝置的瀏覽器。設定好 API_URL 後才會存進試算表。</div>' : ''}
-  <h3>匯入資料</h3><div class="card form">
-    <label>匯入到哪個假期</label><select id="impHol">${hs.map(h => `<option value="${esc(h.id)}" ${h.id === H().id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
-    <label>上傳截圖，交給 AI 整理</label>
-    <div class="chips" style="margin:4px 0 8px"><label><input type="radio" name="aiKind" value="flight" checked> 機票</label><label><input type="radio" name="aiKind" value="hotel"> 住宿</label><label><input type="radio" name="aiKind" value="city"> 城市與天氣</label></div>
-    <input type="file" id="aiFiles" accept="image/*" multiple>
-    <input type="text" id="aiNote" placeholder="補充說明（城市與天氣必填，例如：羅馬、布拉格，4 月）" style="margin-top:8px">
-    <button class="primary" id="aiGo" style="margin-top:8px;width:100%">交給 AI 整理</button>
-    <div class="muted" id="aiStatus" style="margin-top:6px"></div>
-    <label>或貼上 AI 整理好的 JSON</label><textarea id="impText" placeholder='[{"type":"flight", ...}]'></textarea>
-    <div class="err" id="impErr"></div>
-    <button class="primary" id="impPreview" style="margin-top:10px">預覽</button>
-    <div id="impOut"></div></div>`;
-
-  const cur = state.editHol ? hs.find(h => h.id === state.editHol) : null;
-  html += `<h3>假期設定</h3><div class="card form">
-    <label>選擇假期</label><select id="holEdit"><option value="">＋ 新增假期</option>${hs.map(h => `<option value="${esc(h.id)}" ${cur && cur.id === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
-    <label>名稱</label><input type="text" id="hName" value="${esc(cur ? cur.name : '')}" placeholder="2027 暑假">
-    <div class="row" style="gap:8px"><div style="flex:1"><label>開始</label><input type="date" id="hStart" value="${esc(cur ? cur.start : '')}"></div><div style="flex:1"><label>結束</label><input type="date" id="hEnd" value="${esc(cur ? cur.end : '')}"></div></div>
-    <label>這次參加的人（用逗號分開，住宿和接駁會除以這個人數）</label><input type="text" id="hMembers" value="${esc(cur ? arr(cur.members).join(', ') : '')}" placeholder="Shining, 媽媽, 爸爸">
-    <label>候選城市</label><div class="checks">${DB.Cities.map(c => `<label><input type="checkbox" class="hCity" value="${esc(c.id)}" ${cur && arr(cur.cities).includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('') || '<span class="muted">還沒有城市，先匯入資料。</span>'}</div>
-    <button class="primary" id="holSave" style="margin-top:12px">儲存假期</button></div>`;
-
-  html += `<h3>給 AI 的提示詞</h3><div class="muted">上傳截圖時會自動使用這些提示詞，不用另外設定。也可以複製到其他 AI 手動使用。</div>
-    ${[['機票', PROMPT_FLIGHT], ['住宿', PROMPT_HOTEL], ['城市與天氣', PROMPT_CITY]].map(([t, p], i) => `<div class="card"><div class="row"><b>${t}</b><button data-copy="${i}">複製</button></div><pre class="prompt">${esc(p)}</pre></div>`).join('')}`;
-
-  html += `<h3>其他</h3><div class="card"><div class="muted">城市座標、區域、地圖圖片網址（mapImage）、「去過」狀態（status 填 visited）、接駁價格，可以直接在試算表修改。</div>
-    ${DEMO ? '<button id="resetDemo" style="margin-top:10px">重設示範資料</button>' : '<button id="loadSeed" style="margin-top:10px">載入範例資料（2027 春假＋巴黎住宿）</button>'}</div>`;
-  $('#app').innerHTML = html;
-}
-
-/* ===== 路由與事件 ===== */
-function go(h){ location.hash = h; }
-function route(){ const h = location.hash || '#/'; const m = h.match(/^#\/city\/(.+)$/); return m ? { r:'city', id: decodeURIComponent(m[1]) } : { r: h === '#/everyone' ? 'everyone' : h === '#/admin' ? 'admin' : 'home' }; }
-function render(){
-  if (!DB.Holidays.length && route().r !== 'admin') { $('#app').innerHTML = `<div class="card">還沒有任何假期。請到「管理」新增假期，或載入範例資料。</div>`; }
-  if (!H() && route().r !== 'admin') { renderHeader(); return; }
-  if (H()) state.holidayId = H().id;
-  renderHeader();
-  if (H() && (!state.me || !members().includes(state.me)) && route().r !== 'admin') { askName(); }
-  const rt = route();
-  $('#costbar').hidden = true;
-  if (map && rt.r !== 'home') { map.remove(); map = null; }
-  if (rt.r === 'city') renderCity(rt.id);
-  else if (rt.r === 'everyone') renderEveryone();
-  else if (rt.r === 'admin') renderAdmin();
-  else renderHome();
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === (rt.r === 'city' ? 'home' : rt.r)));
-}
-function renderHeader(){
-  const sel = $('#holidaySel');
-  sel.innerHTML = DB.Holidays.map(h => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('');
-  if (H()) sel.value = H().id;
-  $('#adminLink').hidden = ROLE !== 'admin';
-  const b = $('#meBtn'); b.hidden = !state.me; b.textContent = state.me ? `我是 ${state.me} ▾` : '';
-}
-function askName(){
-  const ms = members();
-  $('#overlay').innerHTML = `<div class="overlay"><div class="box"><b style="font-size:18px">你是誰？</b><div class="muted">選好之後，這支手機會記住。</div>
-    <div class="names">${ms.map(m => `<button data-name="${esc(m)}">${esc(m)}</button>`).join('')}</div>
-    ${!ms.length ? '<div class="muted" style="margin-top:10px">這個假期還沒有設定參加的人，請到「管理」新增。</div>' : ''}</div></div>`;
-}
-function askPassword(msg){
-  $('#app').innerHTML = '';
-  $('#overlay').innerHTML = `<div class="overlay"><div class="box form"><b style="font-size:18px">下一站 Next Stop</b><div class="muted">請輸入家庭密碼</div>
-    <input type="password" id="pwIn" style="margin-top:12px"><div class="err">${esc(msg || '')}</div><button class="primary" id="pwGo" style="width:100%;margin-top:10px">進入</button></div></div>`;
-}
-
-document.addEventListener('click', async e => {
-  const t = e.target.closest('button, .citycard, [data-flight], [data-hotel], [data-sh]');
-  if (!t) return;
-  const d = t.dataset;
-  if (d.name) { state.me = d.name; LS.set('ny-me', d.name); $('#overlay').innerHTML = ''; render(); return; }
-  if (t.id === 'meBtn') { askName(); return; }
-  if (t.id === 'pwGo') { LS.set('ny-pw', $('#pwIn').value); $('#overlay').innerHTML = ''; if (await load()) render(); return; }
-  if (t.id === 'adminGo') { LS.set('ny-pw', $('#adminPw').value); if (await load()) { if (ROLE !== 'admin') alert('這是家庭密碼，不是管理密碼。'); render(); } return; }
-  if (d.region) { state.region = d.region; renderHome(); return; }
-  if (t.classList.contains('citycard')) { go('#/city/' + d.city); return; }
-  if (d.like) { await toggleLike(d.like); return; }
-  if (d.book) { await setHoliday({ booked: { ...((H().booked) || {}), [route().id]: d.book } }); renderCity(route().id); return; }
-  if (d.unbook) { const b = { ...((H().booked) || {}) }; delete b[route().id]; await setHoliday({ booked: b }); renderCity(route().id); return; }
-  if (d.hide) { if (!confirm('從這次假期的清單移除？資料會保留，之後可以在「已移除的選項」放回來。')) return; await setHoliday({ hidden: [...hiddenIds(), d.hide] }); renderCity(route().id); return; }
-  if (d.unhide) { await setHoliday({ hidden: hiddenIds().filter(x => x !== d.unhide) }); renderCity(route().id); return; }
-  if (d.flight && t.tagName === 'INPUT') { await savePick(route().id, { flight: d.flight }); renderCity(route().id); return; }
-  if (d.hotel && t.tagName === 'INPUT') { await savePick(route().id, { hotel: d.hotel }); renderCity(route().id); return; }
-  if (d.sh && t.tagName === 'INPUT') { await savePick(route().id, { [d.sh]: t.checked }); renderCostbar(route().id); return; }
-  if (t.id === 'cmSend') { await addComment('city:' + route().id, $('#cmText').value); return; }
-  if (d.up !== undefined || d.down !== undefined) {
-    const i = Number(d.up ?? d.down), j = d.up !== undefined ? i - 1 : i + 1, r = window._rank;
-    [r[i], r[j]] = [r[j], r[i]];
-    document.getElementById('rankList').innerHTML = r.map((id, k) => `<div class="rank"><span class="n">${k+1}</span><span class="grow">${esc(cityById(id).name)}</span><button data-up="${k}" ${k === 0 ? 'disabled' : ''} aria-label="往上">↑</button><button data-down="${k}" ${k === r.length-1 ? 'disabled' : ''} aria-label="往下">↓</button></div>`).join('');
-    return;
-  }
-  if (t.id === 'saveRank') { await saveRanking(window._rank); renderEveryone(); return; }
-  if (t.id === 'aiGo') {
-    const st = $('#aiStatus'), kind = document.querySelector('input[name=aiKind]:checked').value;
-    const files = [...$('#aiFiles').files], note = $('#aiNote').value.trim();
-    if (DEMO) { st.textContent = '示範模式沒有連到後端，部署並設定 API 金鑰後才能使用。'; return; }
-    if (kind !== 'city' && !files.length) { st.textContent = '請先選擇截圖。'; return; }
-    if (kind === 'city' && !note) { st.textContent = '請在補充說明寫上城市和月份。'; return; }
-    t.disabled = true; st.textContent = `壓縮 ${files.length} 張截圖…`;
-    try {
-      const images = await Promise.all(files.map(shrink));
-      st.textContent = 'AI 整理中，大約 10–30 秒…';
-      const prompt = { flight: PROMPT_FLIGHT, hotel: PROMPT_HOTEL, city: PROMPT_CITY }[kind] + (note ? '\n\n補充說明：' + note : '');
-      const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action:'extract', pw: LS.get('ny-pw'), prompt, images }) }).then(r => r.json());
-      if (!res.ok) throw new Error(res.error);
-      $('#impText').value = res.text; st.textContent = '整理好了，請檢查下面的預覽。';
-      $('#impPreview').click();
-    } catch (x) { st.textContent = '失敗：' + (x.message || x); }
-    t.disabled = false; return;
-  }
-  if (t.id === 'impPreview') {
-    const err = $('#impErr'); err.textContent = '';
-    let items;
-    try { let txt = $('#impText').value.trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim(); items = JSON.parse(txt); if (!Array.isArray(items)) items = [items]; }
-    catch(x) { err.textContent = 'JSON 格式不對，請確認是從 [ 開始、] 結束的完整內容。'; return; }
-    const hid = $('#impHol').value;
-    const dry = importItems(clone(DB), items, hid);
-    state.preview = { items, hid };
-    const hotels = items.map((it, i) => ({ it, i })).filter(x => x.it && x.it.type === 'hotel');
-    $('#impOut').innerHTML = `<div style="margin-top:12px"><b>預覽（${dry.log.length} 筆）</b><ul style="font-size:14px;padding-left:18px">${dry.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
-      ${hotels.length ? `<div class="muted">住宿的 Booking／Airbnb 連結（可留空）</div>${hotels.map(x => `<label>${esc(x.it.name)}</label><input type="text" class="hUrl" data-i="${x.i}" value="${esc(x.it.url || '')}" placeholder="https://www.booking.com/...">`).join('')}` : ''}
-      <button class="primary" id="impGo" style="width:100%;margin-top:12px">確認匯入</button></div>`;
-    return;
-  }
-  if (t.id === 'impGo' && state.preview) {
-    const { items, hid } = state.preview;
-    document.querySelectorAll('.hUrl').forEach(inp => { if (inp.value.trim()) items[Number(inp.dataset.i)].url = inp.value.trim(); });
-    const work = clone(DB); const { ops } = importItems(work, items, hid);
-    t.disabled = true; t.textContent = '匯入中…';
-    if (await send(ops)) { state.preview = null; alert(`已匯入 ${ops.length} 筆資料。`); render(); }
-    return;
-  }
-  if (t.id === 'holSave') {
-    const name = $('#hName').value.trim(); if (!name) { alert('請填假期名稱'); return; }
-    const id = state.editHol || uid();
-    const row = { id, name, start: $('#hStart').value, end: $('#hEnd').value,
-      members: $('#hMembers').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean),
-      cities: [...document.querySelectorAll('.hCity:checked')].map(x => x.value) };
-    if (await send([{ sheet:'Holidays', op:'upsert', key:['id'], row }])) { state.editHol = id; alert('已儲存'); renderAdmin(); renderHeader(); }
-    return;
-  }
-  if (d.copy !== undefined) {
-    const p = [PROMPT_FLIGHT, PROMPT_HOTEL, PROMPT_CITY][Number(d.copy)];
-    try { await navigator.clipboard.writeText(p); t.textContent = '已複製'; } catch(x) { t.textContent = '請手動複製'; }
-    return;
-  }
-  if (t.id === 'resetDemo') { if (confirm('清掉這台裝置上的示範資料，重新載入範例？')) { LS.del('ny-demo-db'); DB = emptyDB(); await load(); render(); } return; }
-  if (t.id === 'loadSeed') { if (confirm('把範例資料匯入試算表？')) { const { ops } = importItems(clone(DB), SEED, null); if (await send(ops)) { alert('已載入範例資料'); render(); } } return; }
-});
-document.addEventListener('change', e => {
-  if (e.target.id === 'holidaySel') { state.holidayId = e.target.value; LS.set('ny-holiday', state.holidayId); if (route().r === 'city') go('#/'); render(); }
-  if (e.target.id === 'sortSel') { state.sort = e.target.value; renderHome(); }
-  if (e.target.id === 'hotelSort') { state.hotelSort = e.target.value; renderCity(route().id); }
-  if (e.target.id === 'holEdit') { state.editHol = e.target.value || null; renderAdmin(); }
-});
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pwIn') $('#pwGo').click(); });
-window.addEventListener('hashchange', () => { $('#overlay').innerHTML = ''; render(); window.scrollTo(0, 0); });
-
-(async () => { if (await load()) render(); })();
-</script>
-</body>
-</html>
