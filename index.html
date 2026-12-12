@@ -118,8 +118,8 @@ pre.prompt{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line
 <main id="app"><div class="loading">載入中…</div></main>
 <div class="costbar" id="costbar" hidden></div>
 <nav id="nav"><div class="in">
-  <a href="#/" data-r="home">目的地</a>
-  <a href="#/everyone" data-r="everyone">大家的想法</a>
+  <a href="#/" data-r="home">投票</a>
+  <a href="#/trips" data-r="trips">足跡</a>
   <a href="#/admin" data-r="admin" id="adminLink" hidden>管理</a>
 </div></nav>
 <div id="overlay"></div>
@@ -134,7 +134,7 @@ const STALE_DAYS = 14;
 const CABIN_ORDER = ['經濟', '豪華經濟', '商務', '頭等'];
 const SHEETS = {
   Cities: ['id','name','country','region','lat','lng','weather','mapImage','status','note'],
-  Holidays: ['id','name','start','end','members','cities','booked','hidden','status','theme','final'],
+  Holidays: ['id','name','start','end','members','cities','booked','hidden','status','theme','final','record'],
   Flights: ['id','cityId','airline','from','to','out','back'],
   FlightPrices: ['id','flightId','holidayId','cabin','fareOut','fareBack','priceOut','priceBack','total','currency','baggage','checkedAt'],
   Hotels: ['id','cityId','name','summary','source','url','rooms','beds','bedTypes','toilets','showers','floor','metro','rating','reviews','pros','cons'],
@@ -145,7 +145,7 @@ const SHEETS = {
   Comments: ['id','holidayId','member','target','text','time'],
   Wishes: ['id','city','cityId','members','when','note','time','removed']
 };
-const JSON_FIELDS = { Flights:['out','back'], Hotels:['pros','cons'], Holidays:['members','cities','booked','hidden','theme','final'], Choices:['ranking','picks'], Wishes:['members'] };
+const JSON_FIELDS = { Flights:['out','back'], Hotels:['pros','cons'], Holidays:['members','cities','booked','hidden','theme','final','record'], Choices:['ranking','picks'], Wishes:['members'] };
 const THEMES = [['金黃',['#f5b800']],['法國',['#1f4fd1','#ffffff','#d42a3e']],['義大利',['#009246','#ffffff','#ce2b37']],['德國',['#000000','#dd0000','#ffce00']],['捷克',['#ffffff','#d7141a','#11457e']],['英國',['#012169','#ffffff','#c8102e']],['西班牙',['#aa151b','#f1bf00','#aa151b']],['荷蘭',['#ae1c28','#ffffff','#21468b']],['日本',['#ffffff','#bc002d','#ffffff']],['韓國',['#ffffff','#cd2e3a','#0047a0']],['新加坡',['#ef3340','#ffffff']],['泰國',['#a51931','#ffffff','#2d2a4a']],['紅',['#d81f34']],['藍',['#1f4fd1']],['綠',['#2b8a3e']],['青',['#0c8599']],['紫',['#7048e8']],['橘',['#e67700']],['黑',['#151821']]];
 const STATUS = { planning:'規劃中', booked:'已訂好', ended:'已結束' };
 const okCol = c => /^#[0-9a-f]{6}$/i.test(c);
@@ -287,7 +287,7 @@ const fmtMin = m => m === null ? '' : `${Math.floor(m/60)} 小時${m%60 ? ' ' + 
 const fmtDur = s => { const m = mins(s); return m === null ? '' : `${Math.floor(m/60)} 小時${m%60 ? ' ' + (m%60) + ' 分' : ''}`; };
 
 let DB = emptyDB(), FX = { TWD:1 }, FXDATE = '', ROLE = 'family';
-const state = { all: true, holidayId: LS.get('ny-holiday'), me: LS.get('ny-me'), region: '全部', sort: 'price', hotelSort: 'price', preview: null };
+const state = { all: false, fromTrip: null, holidayId: LS.get('ny-holiday'), me: LS.get('ny-me'), region: '全部', sort: 'price', hotelSort: 'price', preview: null };
 let map = null;
 
 function emptyDB(){ const d = {}; Object.keys(SHEETS).forEach(k => d[k] = []); return d; }
@@ -409,7 +409,7 @@ function importItems(db, items, defaultHolidayId){
 }
 
 /* ===== 資料查詢 ===== */
-const H = () => DB.Holidays.find(h => h.id === state.holidayId) || DB.Holidays[0];
+const H = () => DB.Holidays.find(h => h.id === state.holidayId) || DB.Holidays.find(h => !STATUS[h.status] || h.status === 'planning') || DB.Holidays[0];
 const members = () => arr(H() && H().members);
 const headcount = () => Math.max(1, members().length);
 const cityById = id => DB.Cities.find(c => c.id === id);
@@ -424,7 +424,6 @@ function cityKind(c){
   if (activeWishes().some(w => w.cityId === c.id)) return { k:'wish' };
   return { k:'none' };
 }
-const perPerson = h => { const f = h.final || {}; const ts = arr(h.members).map(m => ['flight','hotel','other'].map(k => num((f[m]||{})[k])).filter(x => x !== null)).filter(v => v.length).map(v => v.reduce((a,b) => a+b, 0)); return ts.length ? ts.reduce((a,b) => a+b, 0) / ts.length : null; };
 const holidayCities = () => arr(H() && H().cities).map(cityById).filter(Boolean);
 function toTwd(amount, cur){ const a = num(amount); if (a === null) return null; const r = FX[cur || 'TWD']; return r ? a * r : null; }
 function cabinRank(c){ const i = CABIN_ORDER.indexOf(c); return i < 0 ? 99 : i; }
@@ -569,7 +568,10 @@ function likeBtn(target){
 
 /* ===== 首頁 ===== */
 function renderHome(){
-  if (state.all) { renderAll(); return; }
+  const plans = DB.Holidays.filter(x => statusOf(x) === 'planning');
+  if (!plans.length) { $('#app').innerHTML = `<div class="card"><b style="font-size:18px">目前沒有正在投票的假期</b><div class="muted" style="margin:6px 0 12px">下一次旅行開始規劃時，會出現在這裡。以前的旅行在「足跡」。</div>${ROLE === 'admin' ? '<button class="primary" data-newhol="1" style="width:100%">＋ 新增假期</button>' : ''}</div>`; return; }
+  if (statusOf(H()) !== 'planning') { state.holidayId = plans[0].id; renderHeader(route()); }
+  state.fromTrip = null;
   const h = H(); const cities = holidayCities();
   const regions = ['全部', ...new Set(cities.map(c => c.region).filter(Boolean))];
   if (!regions.includes(state.region)) state.region = '全部';
@@ -581,9 +583,8 @@ function renderHome(){
   const myRank = rankingOf(state.me);
   const st = statusOf(h);
 
-  let html = st !== 'planning' ? finalCard(h) + `<details><summary>當時比較的選項</summary><div style="margin-top:10px">` : '';
-  html += `<div class="muted" style="margin-bottom:8px">${h.start ? `${md(h.start)}–${md(h.end)}・` : ''}${members().length} 人・住宿和接駁依人數平分</div>
-  <div id="map"></div><div class="muted" id="mapNote">綠框是這次的候選城市，灰框是去過的城市。點圖釘看詳細。</div>
+  let html = `<div class="muted" style="margin-bottom:8px">${h.start ? `${md(h.start)}–${md(h.end)}・` : ''}${members().length} 人・住宿和接駁依人數平分</div>
+  <div id="map"></div><div class="muted" id="mapNote">點圖釘或卡片，看機票、住宿，選你想要的。</div>
   <div class="chips">${regions.map(r => `<button class="chip ${r === state.region ? 'on' : ''}" data-region="${esc(r)}">${esc(r)}</button>`).join('')}</div>
   <div class="row" style="margin-bottom:10px"><span class="muted">${list.length} 個城市</span>
     <select id="sortSel" style="width:auto"><option value="price">機票價格低到高</option><option value="time">飛行時間短到長</option><option value="vote">大家的志願</option></select></div>`;
@@ -605,7 +606,7 @@ function renderHome(){
       <div class="row" style="margin-top:6px"><span class="muted">${hasRanking(state.me) ? `我的第 ${r} 志願` : ''}</span><span class="muted">${likes.length ? '♥ ' + likes.map(esc).join('、') : ''}</span></div>
     </div>`;
   });
-  if (st !== 'planning') html += `</div></details>`;
+  html += everyoneHtml();
   $('#app').innerHTML = html;
   $('#sortSel').value = state.sort;
   drawMap(cities);
@@ -651,6 +652,7 @@ function drawMap(cities){
 }
 /* 在「全部」模式點城市：跳到它所屬的假期；沒有假期的城市開簡單的城市頁 */
 function openCity(cid){
+  if (route().r === 'trips') { const t = tripOfCity(cid); if (t) { go('#/trip/' + t.id); return; } go('#/city/' + cid); return; }
   if (state.all) {
     const kd = cityKind(cityById(cid) || {});
     if (kd.h) { state.all = false; state.holidayId = kd.h.id; LS.set('ny-holiday', kd.h.id); }
@@ -659,32 +661,37 @@ function openCity(cid){
 }
 
 /* ===== 全部：地圖、足跡、想去清單 ===== */
-function renderAll(){
-  const kinds = DB.Cities.map(c => ({ c, kd: cityKind(c) }));
-  const visited = kinds.filter(x => x.c.status === 'visited' || holidaysOfCity(x.c.id).some(h => statusOf(h) === 'ended'));
-  const countries = new Set(visited.map(x => x.c.country).filter(Boolean));
+function tripCosts(h){
+  const r = h.record, ms = arr(h.members), n = Math.max(1, ms.length);
+  if (!r) { const pp = {}; ms.forEach(m => { const f = (h.final || {})[m] || {}; const v = ['flight','hotel','other'].map(k => num(f[k])).filter(x => x !== null); if (v.length) pp[m] = v.reduce((a,b) => a+b, 0); }); return pp; }
+  const shared = arr(r.hotels).reduce((t, x) => t + (num(x.total) || 0), 0) + Object.values(r.costs || {}).reduce((t, v) => t + (num(v) || 0), 0);
+  const pp = {}; ms.forEach(m => pp[m] = shared / n);
+  arr(r.flights).forEach(f => { const pr = num(f.price) || 0; arr(f.who).forEach(m => { if (m in pp) pp[m] += pr; }); });
+  const any = shared > 0 || arr(r.flights).some(f => num(f.price));
+  return any ? pp : {};
+}
+function perPerson(h){ const v = Object.values(tripCosts(h)); return v.length ? v.reduce((a,b) => a+b, 0) / v.length : null; }
+function tripOfCity(cid){ const hs = holidaysOfCity(cid).filter(h => statusOf(h) !== 'planning'); return hs.sort((a,b) => (b.start||'').localeCompare(a.start||'')).at(0); }
+function renderTrips(){
+  const trips = DB.Holidays.filter(h => statusOf(h) !== 'planning');
+  const vis = DB.Cities.filter(c => c.status === 'visited' || holidaysOfCity(c.id).some(h => statusOf(h) === 'ended'));
+  const countries = new Set(vis.map(c => c.country).filter(Boolean));
   const wishes = activeWishes();
-  let html = `<div id="map"></div>
-    <div class="muted" id="mapNote" style="display:flex;flex-wrap:wrap;gap:4px 12px"><span><b style="color:${PIN.cand}">■</b> 比價中</span><span><b style="color:#1f4fd1">■</b> 已訂好（假期配色）</span><span><b style="color:${PIN.visited}">■</b> 去過</span><span><b style="color:${PIN.wish}">□</b> 想去</span></div>
-    <div class="card" style="margin-top:12px"><div style="font-size:20px;font-weight:900">去過 ${visited.length} 個城市、${countries.size} 個國家</div>
-    <div class="muted">${[...countries].map(esc).join('、') || (visited.length ? visited.map(x => esc(x.c.name)).join('、') : '把以前的旅行加成「已結束」的假期，這裡就會開始累積。')}${wishes.length ? `・想去 ${wishes.length} 個地方` : ''}</div></div>`;
-
-  html += `<h3>我們的旅行</h3>`;
-  const order = h => ({ planning:0, booked:1, ended:2 })[statusOf(h)];
-  const hs = DB.Holidays.slice().sort((a,b) => order(a) - order(b) || (order(a) === 2 ? (b.start||'').localeCompare(a.start||'') : (a.start||'9999').localeCompare(b.start||'9999')));
-  if (!hs.length) html += `<div class="card muted">還沒有任何假期。</div>`;
-  hs.forEach(h => {
+  let html = `<h2>我們的足跡</h2><div id="map"></div>
+    <div class="muted" id="mapNote" style="display:flex;flex-wrap:wrap;gap:4px 12px"><span><b style="color:${PIN.visited}">■</b> 去過</span><span><b style="color:#1f4fd1">■</b> 已訂好（假期配色）</span><span><b style="color:${PIN.wish}">□</b> 想去</span></div>
+    <div class="card" style="margin-top:12px"><div style="font-size:20px;font-weight:900">去過 ${vis.length} 個城市、${countries.size} 個國家</div>
+    <div class="muted">${[...countries].map(esc).join('、') || vis.map(c => esc(c.name)).join('、') || '把以前的旅行加成「已結束」的假期，這裡就會開始累積。'}</div></div>
+    <h3>每一趟旅行</h3>`;
+  const sorted = trips.slice().sort((a,b) => { const ob = statusOf(a) === 'booked' ? 0 : 1, oa = statusOf(b) === 'booked' ? 0 : 1; return ob - oa || (b.start||'').localeCompare(a.start||''); });
+  if (!sorted.length) html += `<div class="card muted">還沒有已訂好或已結束的旅行。</div>`;
+  sorted.forEach(h => {
     const st = statusOf(h), cs = arr(h.cities).map(cityById).filter(Boolean), pp = perPerson(h);
-    let cost = '';
-    if (st === 'planning') { const mins = cs.map(c => cityMin(c.id)).filter(x => x !== null); cost = mins.length ? `機票 ${money(Math.min(...mins))} 起` : '比價中'; }
-    else cost = pp !== null ? `每人約 ${money(pp)}` : '還沒填費用';
-    html += `<div class="card citycard" data-hol="${esc(h.id)}" style="--stripe:${stripe(h.theme)}">
-      <div class="row"><span class="big">${esc(h.name)}</span><span class="pill ${st === 'planning' ? 'accent' : ''}">${STATUS[st]}${st === 'booked' ? ' ✓' : ''}</span></div>
-      <div class="muted">${h.start ? `${esc(h.start.replace(/-/g,'/'))}${h.end ? '–' + md(h.end) : ''}・` : ''}${arr(h.members).length} 人</div>
-      <div class="row" style="margin-top:4px"><span>${cs.map(c => esc(c.name)).join('、') || '<span class="muted">還沒選城市</span>'}</span><b style="white-space:nowrap">${cost}</b></div></div>`;
+    html += `<div class="card citycard" data-trip="${esc(h.id)}" style="--stripe:${stripe(h.theme)}">
+      <div class="row"><span class="big">${esc(h.name)}</span><span class="pill ${st === 'booked' ? 'accent' : ''}">${st === 'booked' ? '即將出發' : STATUS[st]}</span></div>
+      <div class="muted">${h.start ? esc(h.start.replace(/-/g,'/')) + (h.end ? '–' + md(h.end) : '') + '・' : ''}${arr(h.members).length} 人</div>
+      <div class="row" style="margin-top:4px"><span>${cs.map(c => esc(c.name)).join('、') || '<span class="muted">還沒填城市</span>'}</span><b style="white-space:nowrap">${pp !== null ? '每人約 ' + money(pp) : '<span class="muted" style="font-weight:400">還沒填費用</span>'}</b></div></div>`;
   });
-
-  html += `<h3>想去清單</h3>`;
+  html += `<h3>下一次想去哪</h3>`;
   wishes.slice().sort((a,b) => arr(b.members).length - arr(a.members).length || (b.time||'').localeCompare(a.time||'')).forEach(w => {
     const c = cityById(w.cityId), ms = arr(w.members), mine = ms.includes(state.me);
     html += `<div class="card" style="border-left:6px solid ${PIN.wish}"><div class="row"><b style="font-size:17px">${esc(w.city)}</b><span class="muted">${c ? esc(c.country || '') : ''}</span></div>
@@ -702,14 +709,74 @@ function renderAll(){
     <div class="muted" style="margin-top:6px">新的城市會自動請 AI 補上國家、位置和天氣，大約 10 秒。</div></div>`;
 
   $('#app').innerHTML = html;
-  const pins = kinds.filter(x => x.kd.k !== 'none').map(({ c, kd }) => ({ c, kind: kd.k,
-    color: kd.k === 'booked' ? mainCol(kd.h.theme) : kd.k === 'cand' ? PIN.cand : kd.k === 'wish' ? PIN.wish : PIN.visited,
-    dash: kd.k === 'wish', label: kd.k === 'cand' ? kd.h.name : kd.k === 'booked' ? '已訂好' : '' }));
+  const pins = [];
+  DB.Cities.forEach(c => {
+    const hs = holidaysOfCity(c.id), booked = hs.find(h => statusOf(h) === 'booked');
+    if (booked) pins.push({ c, color: mainCol(booked.theme), label:'即將出發', kind:'b' });
+    else if (vis.includes(c)) pins.push({ c, color: PIN.visited, kind:'v' });
+    else if (wishes.some(w => w.cityId === c.id)) pins.push({ c, color: PIN.wish, dash: true, kind:'w' });
+  });
   drawPins(pins);
 }
+function renderTrip(id){
+  const h = DB.Holidays.find(x => x.id === id); if (!h) { go('#/trips'); return; }
+  const st = statusOf(h), ms = arr(h.members), n = Math.max(1, ms.length), r = h.record || null, admin = ROLE === 'admin';
+  document.documentElement.style.setProperty('--stripe', stripe(h.theme));
+  if (state.editTrip === id) { renderTripEdit(h); return; }
+  const pp = tripCosts(h), n0 = x => Math.round(x).toLocaleString('en-US');
+  let html = `<button class="link" onclick="go('#/trips')">← 足跡</button>
+    <div class="card final" style="margin-top:8px"><div class="row"><span style="font-size:22px;font-weight:900">${esc(h.name)}</span><span class="pill ${st === 'booked' ? 'accent' : ''}">${st === 'booked' ? '即將出發' : STATUS[st]}</span></div>
+    <div class="muted">${h.start ? esc(h.start.replace(/-/g,'/')) + (h.end ? '–' + esc(h.end.replace(/-/g,'/')) : '') + '・' : ''}${ms.map(esc).join('、')}</div>
+    <div style="margin-top:6px">${arr(h.cities).map(cityById).filter(Boolean).map(c => `<button class="chip" data-tripcity="${esc(c.id)}">${esc(c.name)} ›</button>`).join(' ')}</div>
+    ${pp[state.me] !== undefined ? `<div class="row" style="margin-top:10px"><span>${esc(state.me)} 的花費</span><span class="sum">${money(pp[state.me])}</span></div>` : ''}
+    ${Object.keys(pp).length ? `<div class="muted">每人平均 ${money(perPerson(h))}・全部 ${money(Object.values(pp).reduce((a,b) => a+b, 0))}</div>` : ''}
+    ${admin ? `<button class="primary" data-edittrip="${esc(id)}" style="width:100%;margin-top:12px">編輯紀錄</button>` : ''}</div>`;
+  if (!r && h.final && Object.keys(pp).length) html += finalCard(h);
+  if (r) {
+    html += `<h3>機票</h3><div class="card">${arr(r.flights).length ? arr(r.flights).map(f => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(f.airline || '—')}</b> <span class="pill">${esc(f.cabin || '')}</span><div class="muted">${arr(f.who).map(esc).join('、')}</div></span><span class="price">${num(f.price) !== null ? money(num(f.price)) + '<div class="muted" style="font-weight:400">每人</div>' : '—'}</span></div>`).join('') : '<div class="muted">還沒填</div>'}</div>`;
+    html += `<h3>住宿</h3><div class="card">${arr(r.hotels).length ? arr(r.hotels).map(x => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${esc(x.name || '—')}</b>${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">連結 ↗</a>` : ''}</span><span class="price">${num(x.total) !== null ? money(num(x.total)) + `<div class="muted" style="font-weight:400">每人 ${money(num(x.total) / n)}</div>` : '—'}</span></div>`).join('') : '<div class="muted">還沒填</div>'}</div>`;
+    const cs = Object.entries(r.costs || {}).filter(([k, v]) => num(v));
+    html += `<h3>其他開銷</h3><div class="card">${cs.length ? cs.map(([k, v]) => `<div class="row" style="padding:4px 0"><span>${esc(k)}</span><span class="price">${money(num(v))} <span class="muted" style="font-weight:400">每人 ${n0(num(v) / n)}</span></span></div>`).join('') : '<div class="muted">還沒填</div>'}</div>`;
+  } else if (!Object.keys(pp).length) html += `<div class="card muted" style="margin-top:12px">還沒有紀錄。${admin ? '按「編輯紀錄」填機票、住宿和開銷。' : ''}</div>`;
+  $('#app').innerHTML = html;
+}
+const COST_CATS = ['餐飲','購物','交通','門票','其他'];
+const CABINS = ['經濟','豪華經濟','商務','頭等'];
+function recDraft(h){
+  if (state.rec && state.rec.id === h.id) return state.rec;
+  const r = h.record ? clone(h.record) : { flights: [], hotels: [], costs: {} };
+  if (!h.record && h.booked) Object.values(h.booked).forEach(hid => { const ht = DB.Hotels.find(x => x.id === hid); if (ht) r.hotels.push({ name: ht.name, url: ht.url || '', total: Math.round(latestHotelTotal(hid) || 0) || '' }); });
+  if (!r.flights.length) r.flights.push({ airline:'', cabin:'經濟', price:'', who: arr(h.members).slice() });
+  if (!r.hotels.length) r.hotels.push({ name:'', url:'', total:'' });
+  state.rec = { id: h.id, ...r }; return state.rec;
+}
+function syncRec(){
+  const r = state.rec; if (!r) return;
+  document.querySelectorAll('[data-rec]').forEach(el => { const [grp, i, k] = el.dataset.rec.split('.'); if (grp === 'costs') r.costs[i] = el.value; else if (r[grp][Number(i)]) r[grp][Number(i)][k] = el.value; });
+  r.flights.forEach((f, i) => { f.who = [...document.querySelectorAll(`[data-who="${i}"]:checked`)].map(x => x.value); });
+}
+function renderTripEdit(h){
+  const r = recDraft(h), ms = arr(h.members);
+  let html = `<button class="link" data-canceltrip="1">← 取消編輯</button><h2>${esc(h.name)}：編輯紀錄</h2><div class="muted">金額都是新台幣。住宿和其他開銷會平分給 ${ms.length} 個人。</div>
+    <h3>機票 <span class="muted">每人價格，勾選坐這個艙等的人</span></h3>`;
+  r.flights.forEach((f, i) => { html += `<div class="card form"><div class="row" style="gap:8px"><input type="text" data-rec="flights.${i}.airline" value="${esc(f.airline)}" placeholder="航空公司"><select data-rec="flights.${i}.cabin" style="width:auto">${CABINS.map(c => `<option ${f.cabin === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+    <input type="number" inputmode="numeric" data-rec="flights.${i}.price" value="${esc(f.price)}" placeholder="每人價格" style="margin-top:8px">
+    <div class="checks" style="margin-top:8px">${ms.map(m => `<label><input type="checkbox" data-who="${i}" value="${esc(m)}" ${arr(f.who).includes(m) ? 'checked' : ''}> ${esc(m)}</label>`).join('')}</div>
+    <div style="text-align:right;margin-top:6px"><button class="link" style="color:var(--muted)" data-delrow="flights.${i}">刪除這筆</button></div></div>`; });
+  html += `<button data-addrow="flights" style="width:100%">＋ 再加一筆機票（例如有人坐不同艙等）</button><h3>住宿</h3>`;
+  r.hotels.forEach((x, i) => { html += `<div class="card form"><input type="text" data-rec="hotels.${i}.name" value="${esc(x.name)}" placeholder="住宿名稱">
+    <input type="text" data-rec="hotels.${i}.url" value="${esc(x.url)}" placeholder="Booking 或 Airbnb 連結" style="margin-top:8px">
+    <input type="number" inputmode="numeric" data-rec="hotels.${i}.total" value="${esc(x.total)}" placeholder="總價" style="margin-top:8px">
+    <div style="text-align:right;margin-top:6px"><button class="link" style="color:var(--muted)" data-delrow="hotels.${i}">刪除這筆</button></div></div>`; });
+  html += `<button data-addrow="hotels" style="width:100%">＋ 再加一間住宿</button><h3>其他開銷 <span class="muted">每類填總額</span></h3><div class="card">
+    ${COST_CATS.map(k => `<div class="row" style="align-items:center;gap:8px;margin:6px 0"><span style="width:4em">${k}</span><input type="number" inputmode="numeric" data-rec="costs.${k}" value="${esc((r.costs || {})[k] ?? '')}" placeholder="0"></div>`).join('')}</div>
+    <button class="primary" data-savetrip="${esc(h.id)}" style="width:100%;margin-top:12px">儲存紀錄</button>`;
+  $('#app').innerHTML = html;
+}
+
 function renderWishCity(c){
   const ws = activeWishes().filter(w => w.cityId === c.id);
-  $('#app').innerHTML = `<button class="link" onclick="state.all=true;go('#/')">← 全部</button>
+  $('#app').innerHTML = `<button class="link" onclick="go('#/trips')">← 足跡</button>
     <h2>${esc(c.name)} <span class="muted">${esc(c.country || '')}</span></h2>
     ${c.weather ? `<div class="card">☀︎ ${esc(c.weather)}</div>` : ''}
     ${ws.map(w => `<div class="card"><b>${arr(w.members).map(esc).join('、')} 想去</b>${w.when ? `<div><span class="pill">${esc(w.when)}</span></div>` : ''}${w.note ? `<div style="font-size:14px">${esc(w.note)}</div>` : ''}</div>`).join('')}
@@ -730,7 +797,7 @@ function renderCity(cid){
   if (state.all || !arr(H() && H().cities).includes(cid) && !flightsOf(cid, true).length && !hotelsOf(cid, true).length) { renderWishCity(c); return; }
   const pick = (choiceOf(state.me).picks || {})[cid] || {};
   const n = headcount();
-  let html = `<button class="link" onclick="go('#/')">← ${esc(H().name)}</button>
+  let html = `<button class="link" onclick="go(state.fromTrip ? '#/trip/' + state.fromTrip : '#/')">← ${esc(H().name)}</button>
     <h2>${esc(c.name)} <span class="muted">${esc(c.country)}</span></h2>
     ${statusOf(H()) !== 'planning' ? `<div class="banner">這次假期${STATUS[statusOf(H())]}，下面是當時比較的選項；最終費用在「目的地」頁。</div>` : ''}
     ${c.weather ? `<div class="card">☀︎ ${esc(c.weather)}</div>` : ''}
@@ -836,10 +903,12 @@ function renderCostbar(cid){
 }
 
 /* ===== 大家的想法 ===== */
-function renderEveryone(){
+function everyoneHtml(){
   const cities = holidayCities(); const my = rankingOf(state.me);
   const { s, voters } = bordaScores(); const max = Math.max(1, ...Object.values(s));
-  let html = `<h2>我的志願序</h2><div class="muted" style="margin-bottom:8px">用 ↑↓ 排出你最想去的順序，按「儲存」後大家就看得到。</div><div id="rankList">`;
+  window._rank = my.slice();
+  if (!cities.length) return '';
+  let html = `<h3 style="margin-top:28px">我的志願序</h3><div class="muted" style="margin-bottom:8px">用 ↑↓ 排出你最想去的順序，按「儲存」後大家就看得到。</div><div id="rankList">`;
   my.forEach((id, i) => { const c = cityById(id); html += `<div class="rank"><span class="n">${i+1}</span><span class="grow">${esc(c.name)}</span><button data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="往上">↑</button><button data-down="${i}" ${i === my.length-1 ? 'disabled' : ''} aria-label="往下">↓</button></div>`; });
   html += `</div><button class="primary" id="saveRank" style="width:100%;margin-top:6px">${hasRanking(state.me) ? '更新我的志願序' : '儲存我的志願序'}</button>`;
 
@@ -861,8 +930,7 @@ function renderEveryone(){
     if (rows.length) html += `<table class="t"><tr><th>城市</th><th>艙等</th><th>住宿</th><th style="text-align:right">開銷</th></tr>${rows.join('')}</table>`;
     html += `</div>`;
   });
-  $('#app').innerHTML = html;
-  window._rank = my.slice();
+  return html;
 }
 
 /* ===== 管理 ===== */
@@ -940,14 +1008,7 @@ function holFormHtml(){
     <datalist id="hfCityList">${DB.Cities.filter(c => !hf.cities.includes(c.id)).map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>
     <div id="hfCityMsg" class="${state.hfMsg && /沒有補到/.test(state.hfMsg) ? 'banner' : 'muted'}" style="margin-top:6px">${esc(state.hfMsg || '打字會提示已經有的城市；新的城市會請 AI 補上國家、位置和天氣。')}</div>
     <label>配色（假期方框和城市卡片頂端的色條）</label><div class="thm">${THEMES.map(([n, c], i) => `<button type="button" data-th="${i}" class="${JSON.stringify(c) === JSON.stringify(hf.theme) ? 'on' : ''}"><i style="background:${stripe(c)}"></i>${esc(n)}</button>`).join('')}</div>
-    ${planning ? '' : `<label>最終費用（新台幣）</label>
-      <div class="card" style="background:var(--bg);margin:0">
-        <div class="row"><b>機票（每個人各自填）</b><button type="button" class="link" data-sameflight="1">全部填一樣</button></div>
-        ${ms.length ? ms.map(m => `<div class="row" style="align-items:center;margin-top:6px"><span style="width:5.5em">${esc(m)}</span><input type="number" inputmode="numeric" data-fm="${esc(m)}" value="${esc(hf.flights[m] ?? '')}" placeholder="0"></div>`).join('') : '<div class="muted">先勾選參加的人。</div>'}
-        <div class="row" style="align-items:center;margin-top:12px;gap:8px"><b style="width:5.5em">住宿總額</b><input type="number" inputmode="numeric" data-hf="hotelTotal" value="${esc(hf.hotelTotal)}" placeholder="整趟住宿的總價"></div>
-        <div class="row" style="align-items:center;margin-top:8px;gap:8px"><b style="width:5.5em">其他總額</b><input type="number" inputmode="numeric" data-hf="otherTotal" value="${esc(hf.otherTotal)}" placeholder="交通、門票等"></div>
-        <div class="muted" style="margin-top:6px">住宿和其他會平分給 ${ms.length} 個人。</div>
-        <div id="hfPreview">${hfPreviewHtml()}</div></div>`}
+    ${planning ? '' : `<div class="banner" style="margin-top:14px">機票、住宿和開銷的紀錄，在「足跡」點這趟旅行 →「編輯紀錄」填寫。</div>`}
     <button class="primary" id="holSave" style="margin-top:14px;width:100%">儲存假期</button>`;
 }
 function rerenderHf(){ const c = $('#holCard'); if (c) c.innerHTML = holFormHtml(); }
@@ -982,24 +1043,28 @@ async function addCityByName(name){
 
 /* ===== 路由與事件 ===== */
 function go(h){ location.hash = h; }
-function route(){ const h = location.hash || '#/'; const m = h.match(/^#\/city\/(.+)$/); return m ? { r:'city', id: decodeURIComponent(m[1]) } : { r: h === '#/everyone' ? 'everyone' : h === '#/admin' ? 'admin' : 'home' }; }
+function route(){ const h = location.hash || '#/'; let m = h.match(/^#\/city\/(.+)$/); if (m) return { r:'city', id: decodeURIComponent(m[1]) };
+  m = h.match(/^#\/trip\/(.+)$/); if (m) return { r:'trip', id: decodeURIComponent(m[1]) };
+  return { r: h === '#/trips' ? 'trips' : h === '#/admin' ? 'admin' : 'home' }; }
 function render(){
   const rt = route();
   $('#costbar').hidden = true;
-  if (map && rt.r !== 'home') { map.remove(); map = null; }
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === (rt.r === 'city' ? 'home' : rt.r)));
-  if (H()) state.holidayId = H().id; else state.all = true;
-  renderHeader();
+  if (map && !['home','trips'].includes(rt.r)) { map.remove(); map = null; }
+  const tab = rt.r === 'city' ? (state.fromTrip ? 'trips' : 'home') : rt.r === 'trip' ? 'trips' : rt.r;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === tab));
+  if (H()) state.holidayId = H().id;
+  renderHeader(rt);
   if (!DB.Holidays.length && !DB.Cities.length && rt.r !== 'admin') {
     $('#app').innerHTML = ROLE === 'admin'
       ? `<div class="card"><b style="font-size:18px">資料庫還是空的</b><div class="muted" style="margin:6px 0 12px">先載入 2027 春假的 4 個機票方案，以及法國之旅（已訂好）。</div><button class="primary" id="loadSeed" style="width:100%">載入 2027 春假資料</button></div>`
       : `<div class="card">還沒有任何資料，請等管理者建立假期。</div>`;
     return;
   }
-  const people = state.all ? allMembers() : members();
+  const people = allMembers();
   if (people.length && (!state.me || !people.includes(state.me)) && rt.r !== 'admin') askName(people);
   if (rt.r === 'city') renderCity(rt.id);
-  else if (rt.r === 'everyone') { if (state.all) { state.all = false; renderHeader(); } renderEveryone(); }
+  else if (rt.r === 'trips') renderTrips();
+  else if (rt.r === 'trip') renderTrip(rt.id);
   else if (rt.r === 'admin') renderAdmin();
   else renderHome();
 }
@@ -1008,21 +1073,25 @@ function sortedHolidays(){
   const rank = h => statusOf(h) === 'ended' ? 1 : 0;
   return DB.Holidays.slice().sort((a,b) => rank(a) - rank(b) || (a.start || '9999').localeCompare(b.start || '9999'));
 }
-function renderHeader(){
+function renderHeader(rt){
+  rt = rt || route();
   const admin = ROLE === 'admin', cur = H();
-  $('#hols').innerHTML = `<button class="hol ${state.all ? 'on' : ''}" data-hol="__all" style="--hc:var(--ink);width:108px"><b>全部</b><span class="m" style="white-space:nowrap">地圖・足跡</span></button>` + sortedHolidays().map(h => {
+  const plans = sortedHolidays().filter(h => statusOf(h) === 'planning');
+  const showBoxes = rt.r === 'home' && (plans.length > 1 || admin) && plans.length > 0 || (rt.r === 'city' && !state.fromTrip && plans.length > 1);
+  $('#hols').hidden = !showBoxes;
+  $('#hols').innerHTML = plans.map(h => {
     const st = statusOf(h), n = arr(h.members).length;
     const meta = st === 'planning' ? [h.start ? `${md(h.start)}–${md(h.end)}` : '', n ? `${n} 人` : ''].filter(Boolean).join('・') : `${STATUS[st]}${st === 'booked' ? ' ✓' : ''}・${n} 人`;
-    return `<button class="hol ${!state.all && cur && cur.id === h.id ? 'on' : ''} ${st === 'ended' ? 'ended' : ''}" role="tab" aria-selected="${cur && cur.id === h.id}" data-hol="${esc(h.id)}" style="--hc:${mainCol(h.theme)}">
+    return `<button class="hol ${cur && cur.id === h.id ? 'on' : ''} ${st === 'ended' ? 'ended' : ''}" role="tab" aria-selected="${cur && cur.id === h.id}" data-hol="${esc(h.id)}" style="--hc:${mainCol(h.theme)}">
       <b>${esc(h.name)}</b><span class="m">${esc(meta)}</span>${admin ? `<span class="pen" data-edithol="${esc(h.id)}" aria-label="編輯假期">✎</span>` : ''}</button>`;
   }).join('') + (admin ? '<button class="hol add" data-newhol="1">＋ 新增</button>' : '');
   const on = document.querySelector('.hol.on'); if (on) on.scrollIntoView({ block:'nearest', inline:'nearest' });
-  document.documentElement.style.setProperty('--stripe', stripe(state.all ? null : cur && cur.theme));
+  document.documentElement.style.setProperty('--stripe', stripe(cur && cur.theme));
   $('#adminLink').hidden = !admin;
   const b = $('#meBtn'); b.hidden = !state.me; b.textContent = state.me ? `我是 ${state.me} ▾` : '';
 }
 function askName(list){
-  const ms = list || (state.all ? allMembers() : members());
+  const ms = list || allMembers();
   $('#overlay').innerHTML = `<div class="overlay"><div class="box"><b style="font-size:18px">你是誰？</b><div class="muted">選好之後，這支手機會記住。</div>
     <div class="names">${ms.map(m => `<button data-name="${esc(m)}">${esc(m)}</button>`).join('')}</div>
     ${!ms.length ? '<div class="muted" style="margin-top:10px">這個假期還沒有設定參加的人，請到「管理」新增。</div>' : ''}</div></div>`;
@@ -1039,10 +1108,18 @@ document.addEventListener('click', async e => {
   const d = t.dataset;
   if (d.edithol) { e.stopPropagation(); state.editHol = d.edithol; state.hf = null; if (route().r === 'admin') renderAdmin(); else go('#/admin'); setTimeout(() => { const f = $('#holForm'); if (f) f.scrollIntoView(); }, 60); return; }
   if (d.newhol) { state.editHol = null; state.hf = null; if (route().r === 'admin') renderAdmin(); else go('#/admin'); setTimeout(() => { const f = $('#holForm'); if (f) f.scrollIntoView(); }, 60); return; }
-  if (d.hol) { if (d.hol === '__all') state.all = true; else { state.all = false; state.holidayId = d.hol; LS.set('ny-holiday', d.hol); } if (route().r === 'city' || route().r === 'admin') go('#/'); else render(); window.scrollTo(0,0); return; }
+  if (d.hol) { state.holidayId = d.hol; LS.set('ny-holiday', d.hol); if (route().r !== 'home') go('#/'); else render(); window.scrollTo(0,0); return; }
+  if (d.trip) { go('#/trip/' + d.trip); return; }
+  if (d.tripcity) { const id = route().id; state.holidayId = id; state.fromTrip = id; go('#/city/' + d.tripcity); return; }
+  if (d.edittrip) { state.editTrip = d.edittrip; state.rec = null; renderTrip(d.edittrip); window.scrollTo(0,0); return; }
+  if (d.canceltrip) { state.editTrip = null; state.rec = null; renderTrip(route().id); return; }
+  if (d.addrow) { syncRec(); const h = DB.Holidays.find(x => x.id === route().id); state.rec[d.addrow].push(d.addrow === 'flights' ? { airline:'', cabin:'經濟', price:'', who: [] } : { name:'', url:'', total:'' }); renderTripEdit(h); return; }
+  if (d.delrow) { syncRec(); const [g, i] = d.delrow.split('.'); state.rec[g].splice(Number(i), 1); renderTripEdit(DB.Holidays.find(x => x.id === route().id)); return; }
+  if (d.savetrip) { syncRec(); const r = state.rec; const record = { flights: r.flights.filter(f => f.airline || f.price), hotels: r.hotels.filter(x => x.name || x.total), costs: r.costs };
+    if (await send([{ sheet:'Holidays', op:'upsert', key:['id'], row:{ id: d.savetrip, record } }])) { state.editTrip = null; state.rec = null; renderTrip(d.savetrip); window.scrollTo(0,0); } return; }
   if (d.metoo) { const w = DB.Wishes.find(x => x.id === d.metoo); if (!w) return; const ms = arr(w.members); const next = ms.includes(state.me) ? ms.filter(m => m !== state.me) : [...ms, state.me];
-    await send([{ sheet:'Wishes', op:'upsert', key:['id'], row:{ id: w.id, members: next } }]); renderAll(); return; }
-  if (d.unwish) { if (!confirm('從想去清單移除？')) return; await send([{ sheet:'Wishes', op:'upsert', key:['id'], row:{ id: d.unwish, removed: '1' } }]); renderAll(); return; }
+    await send([{ sheet:'Wishes', op:'upsert', key:['id'], row:{ id: w.id, members: next } }]); renderTrips(); return; }
+  if (d.unwish) { if (!confirm('從想去清單移除？')) return; await send([{ sheet:'Wishes', op:'upsert', key:['id'], row:{ id: d.unwish, removed: '1' } }]); renderTrips(); return; }
   if (t.id === 'wAdd') {
     const city = $('#wCity').value.trim(), when = $('#wWhen').value.trim(), note = $('#wNote').value.trim(), err = $('#wErr');
     if (!city) { err.textContent = '請填城市或地區'; return; }
@@ -1052,7 +1129,7 @@ document.addEventListener('click', async e => {
       const ops = [];
       if (!c) { c = { id: uid(), name: city, country:'', region:'', lat:'', lng:'', weather:'', status:'wish' }; ops.push({ sheet:'Cities', op:'upsert', key:['id'], row:c }); }
       ops.push({ sheet:'Wishes', op:'append', row:{ id: uid(), city, cityId: c.id, members:[state.me], when, note, time: new Date().toISOString(), removed:'' } });
-      await send(ops); renderAll(); return;
+      await send(ops); renderTrips(); return;
     }
     const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action:'addWish', pw: LS.get('ny-pw'), city, when, note, member: state.me, prompt: PROMPT_WISH }) }).then(r => r.json()).catch(() => null);
     if (!res || !res.ok) { t.disabled = false; t.textContent = '加入想去清單'; err.textContent = '沒有加入：' + (res && res.error || '連線問題'); return; }
@@ -1086,7 +1163,7 @@ document.addEventListener('click', async e => {
     document.getElementById('rankList').innerHTML = r.map((id, k) => `<div class="rank"><span class="n">${k+1}</span><span class="grow">${esc(cityById(id).name)}</span><button data-up="${k}" ${k === 0 ? 'disabled' : ''} aria-label="往上">↑</button><button data-down="${k}" ${k === r.length-1 ? 'disabled' : ''} aria-label="往下">↓</button></div>`).join('');
     return;
   }
-  if (t.id === 'saveRank') { await saveRanking(window._rank); renderEveryone(); return; }
+  if (t.id === 'saveRank') { await saveRanking(window._rank); renderHome(); return; }
   if (t.id === 'aiGo') {
     const st = $('#aiStatus'), kind = document.querySelector('input[name=aiKind]:checked').value;
     const files = [...$('#aiFiles').files], note = $('#aiNote').value.trim();
@@ -1132,7 +1209,7 @@ document.addEventListener('click', async e => {
     const ms = hfMembers(); if (!ms.length) { alert('至少勾選一個人'); return; }
     const id = hf.id || uid(), old = DB.Holidays.find(h => h.id === id);
     let final = (old && old.final) || {};
-    if (hf.status !== 'planning') {
+    if (false) {
       const n = ms.length, ht = num(hf.hotelTotal), ot = num(hf.otherTotal);
       final = { _hotelTotal: ht ?? '', _otherTotal: ot ?? '' };
       ms.forEach(m => { final[m] = { flight: num(hf.flights[m]) ?? '', hotel: ht === null ? '' : Math.round(ht / n), other: ot === null ? '' : Math.round(ot / n) }; });
