@@ -1060,8 +1060,8 @@ function render(){
       : `<div class="card">還沒有任何資料，請等管理者建立假期。</div>`;
     return;
   }
-  const people = allMembers();
-  if (people.length && (!state.me || !people.includes(state.me)) && rt.r !== 'admin') askName(people);
+  const people = FAMILY;
+  if (!state.me || !people.includes(state.me)) { if (rt.r !== 'admin') askName(people); }
   if (rt.r === 'city') renderCity(rt.id);
   else if (rt.r === 'trips') renderTrips();
   else if (rt.r === 'trip') renderTrip(rt.id);
@@ -1091,7 +1091,7 @@ function renderHeader(rt){
   const b = $('#meBtn'); b.hidden = !state.me; b.textContent = state.me ? `我是 ${state.me} ▾` : '';
 }
 function askName(list){
-  const ms = list || allMembers();
+  const ms = list || FAMILY;
   $('#overlay').innerHTML = `<div class="overlay"><div class="box"><b style="font-size:18px">你是誰？</b><div class="muted">選好之後，這支手機會記住。</div>
     <div class="names">${ms.map(m => `<button data-name="${esc(m)}">${esc(m)}</button>`).join('')}</div>
     ${!ms.length ? '<div class="muted" style="margin-top:10px">這個假期還沒有設定參加的人，請到「管理」新增。</div>' : ''}</div></div>`;
